@@ -71,7 +71,7 @@ const tagText = (rows, part) => {
 const tagX = (rows, part) => { const [t, k] = tagText(rows, part); return `<span class="${BADGE} ${TONE[k]}"${rows ? ` data-req="${rows}"` : ''}>${t}</span>`; };
 const tagB = (rows) => tagX(rows, 'today');
 const tagP = (rows) => tagX(rows, 'plan');
-const legend = () => `<div class="flex flex-wrap items-center gap-2 text-xs font-medium text-grey-100">Labels come from our RFP answers. Hover a label for the requirement and our answer. ${P() ? '' : '<span class="font-semibold text-grey-600">Showing only what our answers say is available today.</span>'}</div>`;
+const legend = () => `<div data-legend class="flex flex-wrap items-center gap-2 text-xs font-medium text-grey-100">Labels come from our RFP answers. Hover a label for the requirement and our answer. ${P() ? '' : '<span class="font-semibold text-grey-600">Showing only what our answers say is available today.</span>'}</div>`;
 
 /* ---------- State ---------- */
 const S = {
@@ -200,12 +200,41 @@ const TRACE = {
   'NB-TX-8770-0019': [[1, 'Merchant matches: Subway', ''], [0, 'Terminal not in campaign: TID-33188 (added after acceptance)', 'terminal_mismatch']] };
 /* Sample customers. Ledger rows: transaction date, posting date, type, description, points, tag rows, running balance. */
 const CUSTS = {
-  'CUS-7F3A21': { id: 'CUS-7F3A21', since: '14 Feb 2025', consent: ['Nova Bank app', '14 Feb 2025, 09:12', 'CNS-55120'],
+  'CUS-7F3A21': { id: 'CUS-7F3A21', tier: 'Silver', since: '14 Feb 2025', consent: ['Nova Bank app', '14 Feb 2025, 09:12', 'CNS-55120'],
     ledger: [['12 Oct', '13 Oct', 'Earn', 'Starbucks · Morning Coffee', 1840, '', 3840], ['20 Oct', '20 Oct', 'Earn reversed', 'Refund on NB-TX-8790-1123', -1800, 'LAF-117', 2040], ['25 Oct', '25 Oct', 'Points redemption', 'RD-22088. 800 points to AED 8.00 cashback. Lots used: 800 from 12 Jan', -800, 'LAF-116 LIT-11', 1240], ['26 Oct', '26 Oct', 'Redemption reversed', 'RD-22088 cancelled. 800 points back with their original expiry dates', 800, 'LAF-118', 2040], ['3 Nov', '4 Nov', 'Points redemption', 'RD-22104. 1,500 points to AED 15.00 cashback. Lots used: 600 from 12 Jan, 900 from 3 Feb', -1500, 'LAF-116 LIT-11', 540], ['8 Nov', '9 Nov', 'Earn', 'Subway · Fresh Lunch Cashback', 375, '', 915]],
     expiry: [['12 Jan 2027', 200], ['3 Feb 2027', 300], ['12 Oct 2027', 40], ['8 Nov 2027', 375]] },
-  'CUS-40AA19': { id: 'CUS-40AA19', since: '2 Mar 2025', out: '3 Nov 2026', consent: ['Nova Bank app', '2 Mar 2025, 18:40', 'CNS-61877'],
+  'CUS-40AA19': { id: 'CUS-40AA19', tier: 'Base', since: '2 Mar 2025', out: '3 Nov 2026', consent: ['Nova Bank app', '2 Mar 2025, 18:40', 'CNS-61877'],
     ledger: [['14 Sep', '15 Sep', 'Earn', 'Carrefour · Weekly Shop', 940, '', 2410], ['2 Oct', '2 Oct', 'Points redemption', 'RD-21950. 1,000 points to AED 10.00 cashback. Lots used: 1,000 from 20 Mar', -1000, 'LAF-116 LIT-11', 1410]],
     expiry: [['20 Mar 2027', 470], ['14 Sep 2027', 940]] } };
+/* Member Points sample (26 Nov 2026): the member search needs more than 2 records. Customer Service keeps CUSTS.
+   Each ledger ends on the balance. The expiry lots add up to the same balance. */
+const RDM = (id, pts, lots) => `${id}. ${pts.toLocaleString('en-US')} points to AED ${(pts / 100).toFixed(2)} cashback. Lots used: ${lots}`;
+const MEMBERS = Object.assign({}, CUSTS, {
+  'CUS-91C4E7': { id: 'CUS-91C4E7', tier: 'Gold', since: '3 Jan 2025',
+    ledger: [['5 Oct', '6 Oct', 'Earn', 'Carrefour · Weekly Shop', 2100, '', 14350], ['19 Oct', '20 Oct', 'Earn', 'Starbucks · Morning Coffee', 660, '', 15010], ['2 Nov', '2 Nov', 'Points redemption', RDM('RD-22097', 5000, '5,000 from 9 Dec'), -5000, 'LAF-116 LIT-11', 10010], ['10 Nov', '11 Nov', 'Earn', 'Subway · Fresh Lunch Cashback', 540, '', 10550]],
+    expiry: [['9 Dec 2026', 1250], ['22 Apr 2027', 6000], ['5 Oct 2027', 2100], ['19 Oct 2027', 660], ['10 Nov 2027', 540]] },
+  'CUS-2B8D05': { id: 'CUS-2B8D05', tier: 'Platinum', since: '21 Jun 2024',
+    ledger: [['28 Sep', '29 Sep', 'Earn', 'Carrefour · Weekly Shop', 3200, '', 44900], ['15 Oct', '16 Oct', 'Earn', 'Starbucks · Morning Coffee', 880, '', 45780], ['1 Nov', '2 Nov', 'Earn', 'Subway · Fresh Lunch Cashback', 720, '', 46500]],
+    expiry: [['18 Dec 2026', 8200], ['7 Mar 2027', 14500], ['30 Jun 2027', 19000], ['28 Sep 2027', 3200], ['15 Oct 2027', 880], ['1 Nov 2027', 720]] },
+  'CUS-5E10B6': { id: 'CUS-5E10B6', tier: 'Base', since: '9 Sep 2025',
+    ledger: [['22 Oct', '23 Oct', 'Earn', 'Subway · Fresh Lunch Cashback', 180, '', 180], ['6 Nov', '7 Nov', 'Earn', 'Starbucks · Morning Coffee', 240, '', 420]],
+    expiry: [['22 Oct 2027', 180], ['6 Nov 2027', 240]] },
+  'CUS-C7730A': { id: 'CUS-C7730A', tier: 'Silver', since: '30 Nov 2024',
+    ledger: [['30 Sep', '1 Oct', 'Earn', 'Carrefour · Weekly Shop', 1250, '', 6900], ['18 Oct', '18 Oct', 'Points redemption', RDM('RD-22061', 2000, '2,000 from 4 Feb'), -2000, 'LAF-116 LIT-11', 4900], ['5 Nov', '6 Nov', 'Earn', 'Starbucks · Morning Coffee', 500, '', 5400]],
+    expiry: [['4 Feb 2027', 1150], ['16 Jul 2027', 2500], ['30 Sep 2027', 1250], ['5 Nov 2027', 500]] },
+  'CUS-0D4F92': { id: 'CUS-0D4F92', tier: 'Gold', since: '12 May 2025',
+    ledger: [['3 Oct', '4 Oct', 'Earn', 'Starbucks · Morning Coffee', 900, '', 17300], ['24 Oct', '25 Oct', 'Earn', 'Carrefour · Weekly Shop', 2700, '', 20000], ['27 Oct', '27 Oct', 'Earn reversed', 'Refund on NB-TX-8801-2210', -2700, 'LAF-117', 17300], ['9 Nov', '10 Nov', 'Earn', 'Subway · Fresh Lunch Cashback', 450, '', 17750]],
+    expiry: [['12 May 2027', 7400], ['20 Aug 2027', 9000], ['3 Oct 2027', 900], ['9 Nov 2027', 450]] },
+  'CUS-A61E3C': { id: 'CUS-A61E3C', tier: 'Base', since: '18 Aug 2025',
+    ledger: [['11 Oct', '12 Oct', 'Earn', 'Subway · Fresh Lunch Cashback', 300, '', 2150], ['29 Oct', '30 Oct', 'Earn', 'Starbucks · Morning Coffee', 420, '', 2570]],
+    expiry: [['18 Aug 2027', 1850], ['11 Oct 2027', 300], ['29 Oct 2027', 420]] },
+  'CUS-F3829B': { id: 'CUS-F3829B', tier: 'Silver', since: '5 Apr 2025',
+    ledger: [['7 Oct', '8 Oct', 'Earn', 'Carrefour · Weekly Shop', 1600, '', 7200], ['2 Nov', '3 Nov', 'Earn', 'Subway · Fresh Lunch Cashback', 350, '', 7550]],
+    expiry: [['5 Apr 2027', 3100], ['14 Jun 2027', 2500], ['7 Oct 2027', 1600], ['2 Nov 2027', 350]] },
+  'CUS-68B5D1': { id: 'CUS-68B5D1', tier: 'Base', since: '27 Jan 2026',
+    ledger: [['16 Oct', '17 Oct', 'Earn', 'Starbucks · Morning Coffee', 360, '', 1010], ['4 Nov', '4 Nov', 'Points redemption', RDM('RD-22110', 500, '500 from 27 Jan'), -500, 'LAF-116 LIT-11', 510]],
+    expiry: [['27 Jan 2027', 150], ['16 Oct 2027', 360]] } });
+const memFind = (q) => { const v = (q || '').trim().toUpperCase().replace(/\s+/g, ''); return Object.values(MEMBERS).filter((m) => !v || m.id.includes(v) || m.id.replace('-', '').includes(v)); };
 function service() {
   const s = S.svc;
   const T = pickTab(s, [['customer', 'Customer']]); s.tab = 'customer';
@@ -409,10 +438,15 @@ function programme() {
         table(['Tier', 'Upgraded in', 'Renewed', 'Downgraded out', 'In grace period', 'Extra points from multiplier'], [['Silver', 412, 1840, 96, 51, '42,800'], ['Gold', 188, 1210, 64, 37, '96,300'], ['Platinum', 41, 280, 12, 9, '58,100']].map((r) => ({ cells: [`<span class="font-semibold text-grey-900">${r[0]}</span>`, nf(r[1]), nf(r[2]), nf(r[3]), nf(r[4]), r[5]] })), [1, 2, 3, 4, 5]), false);
     }
   } else if (s.tab === 'members') {
-    s.mcust ||= 'CUS-7F3A21'; const cu = CUSTS[s.mcust] || CUSTS['CUS-7F3A21'], L = cu.ledger;
+    s.mcust ||= 'CUS-7F3A21'; s.mq ||= ''; const cu = MEMBERS[s.mcust] || MEMBERS['CUS-7F3A21'], L = cu.ledger, hits = memFind(s.mq);
     const earned = L.filter((l) => l[2] === 'Earn').reduce((a, l) => a + l[4], 0), redeemed = -L.filter((l) => l[2] === 'Points redemption').reduce((a, l) => a + l[4], 0) - L.filter((l) => l[2] === 'Redemption reversed').reduce((a, l) => a + l[4], 0);
-    b += card('Find a Member', 'Pseudonymous customer reference only.', tagB('LAF-170 CL-9.16'), `<div class="flex flex-wrap gap-2">${Object.keys(CUSTS).map((k) => `<button type="button" class="${k === cu.id ? BTN_PRI : BTN_OUT} h-9 px-4" data-x="mpick" data-v="${k}">${k}</button>`).join('')}</div>`);
-    b += KPIS([kpi('Balance', 'ph:coins-fill', nf(L[L.length - 1][6]), cu.out ? 'Opted out on ' + cu.out : 'Member since ' + cu.since, 'LAF-170'), kpi('Earned', 'ph:seal-check-fill', nf(earned), 'Last 90 days, after reversals', 'LAF-170'), kpi('Redeemed', 'ph:wallet', nf(redeemed), 'Last 90 days', 'LAF-170'), kpi('Tier', 'ph:identification-badge', 'Silver', '1.25x multiplier', 'LAF-170 LAF-92')]);
+    const tr = TIERS.find((t) => t[0] === cu.tier) || TIERS[0], bal = (m) => m.ledger[m.ledger.length - 1][6];
+    b += card('Find a Member', 'Search by customer reference, such as CUS-7F3A21. Pulse holds no names.', tagB('LAF-170 CL-9.16'),
+      `<form data-form="mem" class="flex flex-wrap items-end gap-3" novalidate><div style="flex:1 1 16rem;max-width:28rem">${field('memQ', 'Customer reference', `<input id="memQ" data-x="in" data-k="prog.mq" class="${INPUT}" value="${esc(s.mq)}" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search">`)}</div><button type="submit" class="${BTN_PRI} h-9">${ic('ph:magnifying-glass', 'size-4')} Search</button></form>`
+      + (hits.length ? `<p class="text-sm font-medium text-grey-100" aria-live="polite">${s.mq.trim() ? `${hits.length} ${hits.length === 1 ? 'match' : 'matches'} for “${esc(s.mq.trim())}”` : 'Members with the most recent activity'}</p><div style="margin:0 -1.5rem">${table(['Customer reference', 'Tier', 'Balance', 'Member since', 'Status', ''], hits.map((m) => ({ attr: m.id === cu.id ? 'style="background:var(--color-primary-10,#f1f7f5)"' : '', cells: [`<span class="font-semibold text-grey-900">${m.id}</span>`, m.tier, nf(bal(m)), m.since, m.out ? badge('Opted out', 'warn') : badge('Active', 'ok'), `<div class="flex justify-end"><button type="button" class="${m.id === cu.id ? BTN_PRI : BTN_OUT} h-8 px-3" data-x="mpick" data-v="${m.id}"${m.id === cu.id ? ' aria-current="true"' : ''}>${m.id === cu.id ? 'Selected' : 'Open'}</button></div>`] })), [2])}</div>`
+        : `<div class="flex flex-col items-center gap-3 px-6 py-10 text-center" aria-live="polite">${ic('ph:magnifying-glass', 'size-10 text-grey-80')}<p class="text-base font-semibold text-grey-900">No match for “${esc(s.mq.trim())}”</p><p class="max-w-md text-sm text-grey-200">Check the reference. Try CUS-7F3A21 in this sample.</p></div>`));
+    b += `<div class="flex flex-wrap items-center gap-3" id="memDetail"><h3 class="${CARD_H}">${cu.id}</h3>${badge(cu.tier, 'info')}${cu.out ? badge('Opted out', 'warn') : badge('Active', 'ok')}</div>`;
+    b += KPIS([kpi('Balance', 'ph:coins-fill', nf(L[L.length - 1][6]), cu.out ? 'Opted out on ' + cu.out : 'Member since ' + cu.since, 'LAF-170'), kpi('Earned', 'ph:seal-check-fill', nf(earned), 'Last 90 days, after reversals', 'LAF-170'), kpi('Redeemed', 'ph:wallet', nf(redeemed), 'Last 90 days', 'LAF-170'), kpi('Tier', 'ph:identification-badge', tr[0], tr[1] + ' multiplier', 'LAF-170 LAF-92')]);
     b += card('Points Ledger', 'Every earn, redemption and reversal, with the running balance.', tagB('LAF-35 LAF-170'),
       table(['Transaction date', 'Posting date', 'Type', 'Description', 'Points', 'Balance'], L.map((l) => ({ cells: [l[0], l[1], l[5] ? `<span class="flex flex-col gap-1">${l[2]}${tagB(l[5])}</span>` : l[2], `<span class="whitespace-normal">${esc(l[3])}</span>`, `<span class="font-semibold ${l[4] < 0 ? 'text-error-300' : 'text-grey-900'}">${l[4] > 0 ? '+' : l[4] < 0 ? '−' : ''}${nf(Math.abs(l[4]))}</span>`, nf(l[6])] })), [4, 5]), false);
     b += card('Expiry Schedule', 'Points that expire on each date. Each lot expires 12 months after it was earned.', tagB('LAF-36'),
@@ -977,6 +1011,7 @@ document.addEventListener('click', (e) => {
 }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset && ['tx', 'entry'].includes(e.target.dataset.x)) e.target.click(); });
 document.addEventListener('input', (e) => { const t = e.target; if (!t.dataset || t.dataset.x !== 'in') return; setPath(t.dataset.k, t.value);
+  if (t.dataset.k === 'prog.mq') { rerender(); const el = document.getElementById('memQ'); if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (er) { /* not a text input */ } } }
   if (t.dataset.k === 'affq.q') { S.affq.page = 1; S.affq.ask = ''; rerender(); const el = document.getElementById('affQ'); if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (er) { /* not a text input */ } } }
   if (t.dataset.k === 'rcq.q') { S.rcq.page = 1; S.rcq.ask = ''; rerender(); const el = document.getElementById('rcQ'); if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (er) { /* not a text input */ } } } });
 document.addEventListener('change', (e) => {
@@ -994,7 +1029,9 @@ document.addEventListener('submit', (e) => {
   if (f.dataset.form === 'gw') { const g = S.svc.gw, n = parseFloat(g.amt); g.err = (isNaN(n) || !n) ? 'Enter an amount other than 0.' : !g.reason ? 'Choose a reason code.' : ''; if (!g.err) { S.svc.gwList.unshift({ id: 'ADJ-00' + (50 + S.svc.gwList.length), amount: n, reason: g.reason }); S.svc.gw = { amt: '', reason: '', err: '' }; toast('Sent for approval. A second user must approve it.'); } }
   if (f.dataset.form === 'exp') { const t = S.rank.t, h = +t.hold; t.err = !t.name.trim() || !t.a.trim() || !t.b.trim() ? 'Enter a name and both versions.' : !(h > 0 && h < 50) ? 'Enter a holdout between 1 and 49%.' : ''; if (!t.err) { S.rank.tests.unshift({ id: 'EXP-0' + (8 + S.rank.tests.length), name: t.name, a: t.a, b: t.b, hold: String(h), status: 'Running', day: 0 }); S.rank.t = { name: '', a: '', b: '', hold: '10', err: '' }; toast('Test started. The holdout group stays the same for the whole test.'); } }
   if (f.dataset.form === 'chg') { const q = S.ops.chg; q.err = !q.value.trim() || !q.from ? 'Enter the new value and the date.' : ''; if (!q.err) { const c = camps().find((y) => String(y.id) === q.camp) || {}; S.ops.chgs.unshift({ id: 'CHG-0' + (31 + S.ops.chgs.length), camp: c.brand + ' · ' + c.name, type: q.type, value: q.value, from: q.from }); q.value = ''; q.from = ''; toast('Sent for approval.'); } }
+  if (f.dataset.form === 'mem') { const h = memFind(S.prog.mq); if (h.length) S.prog.mcust = h[0].id; }
   if (f.dataset.form === 'svc') { const v = S.svc.q.trim().toUpperCase(), tx = TXS.find((t) => t.id === v || t.merchant.toUpperCase() === v || t.camp.toUpperCase() === v); if (CUSTS[v]) S.svc.cust = v; S.svc.found = !!CUSTS[v] || !!tx || v.startsWith('CB-'); S.svc.pick = !!CUSTS[v] || (!!tx && tx.id !== v && TXS.filter((t) => t.merchant.toUpperCase() === v || t.camp.toUpperCase() === v).length > 1); if (tx && !S.svc.pick) S.svc.tx = tx.id; }
   rerender();
+  if (f.dataset.form === 'mem') { const el = document.getElementById('memQ'); if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (er) { /* not a text input */ } } }
 }, true);
 })();
