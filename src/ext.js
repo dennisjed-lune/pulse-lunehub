@@ -471,6 +471,21 @@ const TPL_MSG = {
 };
 /* A bank can have more than one programme (product owner and CTO, 12 Nov 2026). Lune operations sets each one up in Pulse Admin; the bank sees them here. */
 const LH_PROGS = [{ id: 'nova', name: 'Nova Rewards', kind: 'Reward currency: Points', cur: 'points' }, { id: 'everyday', name: 'Nova Everyday Cashback', kind: 'Reward currency: Cashback', cur: 'cash' }];
+/* Programme records from the shared store (006). Pulse Admin sets them; this page shows them read only. */
+const SPROG = (pid) => { const PS = window.PulseStore, L = PS && PS.programmesOf ? PS.programmesOf('Nova Bank') : []; return L.find((p) => p.id === (pid === 'everyday' ? 'novaeveryday' : pid)) || null; };
+const PSEED = { nova: { name: 'Nova Rewards', st: 'Live', cur: 'points', mods: { tiers: 1, bonus: 1, game: 1 }, pts: { name: 'Nova Points', earn: '100 points = AED 1', red: '100 points = AED 1', months: 12, order: 'earliest' } }, everyday: { name: 'Nova Everyday Cashback', st: 'Live', cur: 'cash', mods: { tiers: 0, bonus: 0, game: 0 } } };
+const progRec = (pid) => SPROG(pid) || PSEED[pid] || { name: '', st: 'Live', cur: 'cash', mods: {} };
+const progFlags = (r) => ({ cur: r.cur, tiers: r.mods.tiers ? 1 : 0, bonus: r.mods.bonus ? 1 : 0, game: r.mods.game ? 1 : 0 });
+const progRows = (r) => [['Name', esc(r.name), 'LAF-10'], ['Status', esc(r.st), 'LAF-17'], ['Market', 'UAE (currency AED)', 'LAF-13 LAF-21']].concat(r.cur === 'points' && r.pts ? [['Point name', esc(r.pts.name), 'LAF-18 LAF-112'], ['Earn value', r.pts.earn, 'LAF-112'], ['Redemption value', r.pts.red, 'LAF-112'], ['Point expiry', r.pts.months + ' months from the earn date', 'LAF-113'], ['Points used first', r.pts.order === 'oldest' ? 'Oldest earn date first' : 'Earliest expiry first', 'LAF-116']] : []);
+/* Tiers as Pulse Admin set them: [name, multiplier, qualifies with, members]. Members only for the tiers the sample data knows. */
+const tiersNow = (pid) => {
+  const r = SPROG(pid); if (!r || !r.tiers) return pid === 'nova' ? TIERS : [];
+  const u = (v) => (r.cur === 'points' ? nf(v) + ' points' : 'AED ' + nf(v) + ' card spend');
+  return r.tiers.map((t, i) => { const was = pid === 'nova' ? TIERS.find((x) => x[0] === t.name) : null;
+    return [esc(t.name), +t.mult + 'x', i ? [u(t.up) + ' in 12 months'].concat(t.cards && t.cards.length ? ['a ' + t.cards.map(esc).join(' or ') + ' card'] : []).join(', or ') : 'Every customer', was ? was[3] : null]; });
+};
+const tiersCard = (pid) => card('Tiers', 'Each tier raises the base rate by its multiplier.', tagB('LAF-131 LAF-133 LAF-140') + tagB('LAF-92'),
+  table(['Tier', 'Multiplier', 'Qualifies with (any one)', 'Members'], tiersNow(pid).map((t) => ({ attr: 'data-req="LAF-133 LAF-137"', cells: [`<span class="font-semibold text-grey-900">${t[0]}</span>`, t[1], `<span class="whitespace-normal">${t[2]}</span>`, t[3] == null ? '–' : nf(t[3])] })), [3]) + `<p class="flex flex-wrap items-center gap-2 px-6 text-sm font-medium text-grey-600" data-req="LAF-140">Lune manages tiers for your programme. To change a tier, send a written request to Lune. ${tagB('LAF-140')}</p>`, false);
 /* Feature flags (LAF-6, LAF-11): Lune sets them for each programme. The bank sees them read only.
    Each flag shows or hides its SDK component and turns its backend calculation on or off (deck review, 13 Nov 2026). */
 /* Reward currency (LAF-11): one required choice per programme, Cashback or Points. Lune sets it in Pulse Admin. */
@@ -483,12 +498,14 @@ function programme() {
   const pg = LH_PROGS.find((x) => x.id === s.pid) || LH_PROGS[0];
   const pick = `<div class="flex flex-wrap items-end gap-3"><div style="min-width:18rem">${field('prog.pid', 'Programme', select('prog.pid', LH_PROGS.map((x) => [x.id, x.name + ' · ' + x.kind]), pg.id))}</div><p class="pb-2 text-sm font-medium text-grey-100">${LH_PROGS.length} programmes in your bank. Lune operations sets them up. You see each one here.</p></div>`;
   if (pg.id !== 'nova') {
-    const T2 = [['overview', 'Overview'], ['messages', 'Messages']]; if (!T2.some((t) => t[0] === s.tab)) s.tab = 'overview';
+    const r2 = progRec(pg.id), T2 = [['overview', 'Overview']].concat(r2.mods.tiers ? [['tiers', 'Tiers']] : [], [['messages', 'Messages']]); if (!T2.some((t) => t[0] === s.tab)) s.tab = 'overview';
     let b2 = '';
     if (s.tab === 'overview') {
-      b2 += KPIS([kpi('Customers Earning', 'ph:users-three-fill', '21,640', 'Last 30 days', 'CL-10.1'), kpi('Live Campaigns', 'ph:seal-percent', '6', 'In this programme', 'LAF-168'), kpi('Cashback This Month', 'ph:coins-fill', aed0(48210), 'Accrued', 'CL-10.15'), kpi('Payable', 'ph:wallet', aed0(31940), 'Past the hold period', 'CL-7.1')]);
-      b2 += `<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">` + card('Programme', '', tagB('LAF-10 LAF-17'), `<div class="grid grid-cols-2 gap-3">${[['Name', pg.name, 'LAF-10'], ['Status', 'Live', 'LAF-17'], ['Market', 'UAE (currency AED)', 'LAF-13 LAF-21'], ['Card programmes', 'Nova Debit', 'CL-3.13']].map((x) => `<div class="flex flex-col gap-1 rounded-lg border border-grey-20 px-4 py-3" data-req="${x[2]}"><span class="text-xs font-medium text-grey-400">${x[0]}</span><span class="text-sm font-semibold text-grey-900">${x[1]}</span></div>`).join('')}</div>`)
-        + flagsCard({ cur: 'cash', tiers: 0, bonus: 0, game: 0 }) + '</div>';
+      if (pg.id === 'everyday') b2 += KPIS([kpi('Customers Earning', 'ph:users-three-fill', '21,640', 'Last 30 days', 'CL-10.1'), kpi('Live Campaigns', 'ph:seal-percent', '6', 'In this programme', 'LAF-168'), kpi('Cashback This Month', 'ph:coins-fill', aed0(48210), 'Accrued', 'CL-10.15'), kpi('Payable', 'ph:wallet', aed0(31940), 'Past the hold period', 'CL-7.1')]);
+      b2 += `<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">` + card('Programme', '', tagB('LAF-10 LAF-17'), `<div class="grid grid-cols-2 gap-3">${progRows(r2).concat(pg.id === 'everyday' ? [['Card programmes', 'Nova Debit', 'CL-3.13']] : []).map((x) => `<div class="flex flex-col gap-1 rounded-lg border border-grey-20 px-4 py-3" data-req="${x[2]}"><span class="text-xs font-medium text-grey-400">${x[0]}</span><span class="text-sm font-semibold text-grey-900">${x[1]}</span></div>`).join('')}</div>`)
+        + flagsCard(progFlags(r2)) + '</div>';
+    } else if (s.tab === 'tiers') {
+      b2 += tiersCard(pg.id);
     } else {
       b2 += card('Customer Messages', 'Lune prepares messages. Your systems send them.', tagB('LAF-185 LAF-190'), table(['Event', 'Languages'], [['Cashback earned', 'English, Arabic'], ['Cashback payable', 'English, Arabic'], ['Offer expiring soon', 'English, Arabic']].map((r) => ({ cells: [`<span class="font-semibold text-grey-900">${r[0]}</span>`, r[1]] }))), false);
     }
@@ -499,16 +516,15 @@ function programme() {
   if (s.tab === 'overview') {
     b += KPIS([kpi('Points Outstanding', 'ph:coins-fill', '18.4M', 'Liability AED 184,000', 'LAF-124'), kpi('Members', 'ph:users-three-fill', '58,250', 'With a points balance', 'LAF-111'), kpi('Issued This Month', 'ph:seal-check-fill', '2.1M', 'Base, tier and bonus', 'LAF-121'), kpi('Expiring in 90 Days', 'ph:hourglass', '640K', 'Forecast with your method', 'LAF-115 LAF-129 LAF-172', 'today')]);
     b += `<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">` + card('Programme', '', tagB('LAF-10 LAF-17'),
-      `<div class="grid grid-cols-2 gap-3">${[['Name', 'Nova Rewards', 'LAF-10'], ['Status', 'Live', 'LAF-17'], ['Market', 'UAE (currency AED)', 'LAF-13 LAF-21'], ['Point name', 'Nova Points', 'LAF-18 LAF-112'], ['Earn value', '100 points = AED 1', 'LAF-112'], ['Redemption value', '100 points = AED 1', 'LAF-112'], ['Point expiry', '12 months from the earn date', 'LAF-113'], ['Points used first', 'Earliest expiry first', 'LAF-116']].map((x) => `<div class="flex flex-col gap-1 rounded-lg border border-grey-20 px-4 py-3" data-req="${x[2]}"><span class="text-xs font-medium text-grey-400">${x[0]}</span><span class="text-primary-500 text-base font-semibold">${x[1]}</span></div>`).join('')}</div>`)
-      + flagsCard({ cur: 'points', tiers: 1, bonus: 1, game: 1 }) + '</div>';
+      `<div class="grid grid-cols-2 gap-3">${progRows(progRec('nova')).map((x) => `<div class="flex flex-col gap-1 rounded-lg border border-grey-20 px-4 py-3" data-req="${x[2]}"><span class="text-xs font-medium text-grey-400">${x[0]}</span><span class="text-primary-500 text-base font-semibold">${x[1]}</span></div>`).join('')}</div>`)
+      + flagsCard(progFlags(progRec('nova'))) + '</div>';
   } else if (s.tab === 'tiers') {
-    b += card('Tiers', 'Each tier raises the base rate by its multiplier.', tagB('LAF-131 LAF-133 LAF-140') + tagB('LAF-92'),
-      table(['Tier', 'Multiplier', 'Qualifies with (any one)', 'Members'], TIERS.map((t) => ({ attr: 'data-req="LAF-133 LAF-137"', cells: [`<span class="font-semibold text-grey-900">${t[0]}</span>`, t[1], `<span class="whitespace-normal">${t[2]}</span>`, nf(t[3])] })), [3]) + `<p class="flex flex-wrap items-center gap-2 px-6 text-sm font-medium text-grey-600" data-req="LAF-140">Lune manages tiers for your programme. To change a tier, send a written request to Lune. ${tagB('LAF-140')}</p>`, false);
+    b += tiersCard('nova');
     b += card('How Customers Qualify', '', tagB('LAF-134 LAF-137 LAF-138'),
       `<ol class="flex flex-col gap-2 text-sm font-medium text-grey-600">${[['Points earned in the last 12 months, assessed every month.', 'LAF-134 LAF-138'], ['A tier can have more than one qualifying criterion, such as points or card product. Any one is enough. The customer gets the highest tier whose conditions are met.', 'LAF-137'], ['Separate thresholds for upgrade, renewal and downgrade.', 'LAF-142'], ['Tier moves apply from a set date. Pulse sends an event so you can message the customer.', 'LAF-139'], ['Tiers can also qualify on the customer’s whole relationship with the bank. Lune’s team sets the weighting.', 'LAF-211']].concat(P() ? [['Grace periods and soft landing over more than one level.', 'LAF-143', 1], ['Lune’s team sets a manual tier with a reason code and end date.', 'LAF-144', 1]] : []).map((x) => `<li class="flex flex-wrap items-start gap-2"><span class="flex-1">${x[0]}</span>${x[2] ? tagP(x[1]) : tagB(x[1])}</li>`).join('')}</ol>`)
     ;
     b += card('Tier Reports', 'Reports filter and split by tier. You see the tier population and the points of each tier.', tagB('LAF-141'),
-      table(['Tier', 'Members', 'Points issued this month'], TIERS.map((t, i) => ({ cells: [`<span class="font-semibold text-grey-900">${t[0]}</span>`, nf(t[3]), nf([612000, 268000, 231000, 74000][i])] })), [1, 2]), false);
+      table(['Tier', 'Members', 'Points issued this month'], tiersNow('nova').map((t) => { const k = TIERS.findIndex((x) => x[0] === t[0]); return { cells: [`<span class="font-semibold text-grey-900">${t[0]}</span>`, t[3] == null ? '–' : nf(t[3]), k < 0 ? '–' : nf([612000, 268000, 231000, 74000][k])] }; }), [1, 2]), false);
     if (P()) {
       b += card('Tier Movement', 'Upgrades, renewals and downgrades last month, with the points impact.', tagP('LAF-141 LAF-143'),
         table(['Tier', 'Upgraded in', 'Renewed', 'Downgraded out', 'In grace period', 'Extra points from multiplier'], [['Silver', 412, 1840, 96, 51, '42,800'], ['Gold', 188, 1210, 64, 37, '96,300'], ['Platinum', 41, 280, 12, 9, '58,100']].map((r) => ({ cells: [`<span class="font-semibold text-grey-900">${r[0]}</span>`, nf(r[1]), nf(r[2]), nf(r[3]), nf(r[4]), r[5]] })), [1, 2, 3, 4, 5]), false);
@@ -673,7 +689,7 @@ const CHK = (on) => `<span role="checkbox" aria-checked="${on}" class="flex size
 S.pgSel = S.pgSel || {};
 const pgChosen = (c) => (['live', 'completed'].includes(c.status) ? progOf(c) : S.pgSel[c.id] || '');
 const pgBlock = (c, editable) => editable
-  ? `<div class="flex flex-col gap-3 px-6" data-req="LAF-9 CL-11.3"><p class="flex flex-wrap items-center gap-2 text-sm font-semibold text-grey-600">1. Programme ${tagB('LAF-9 CL-11.3')}</p><div class="grid grid-cols-1 gap-3 lg:grid-cols-2">${LH_PROGS.map((p) => { const on = S.pgSel[c.id] === p.name; return `<button type="button" data-x="pgpick" data-v="${c.id}|${esc(p.name)}" class="flex items-center gap-3 rounded-lg border px-4 py-3 text-left ${on ? 'border-primary-300 bg-primary-10' : 'border-grey-20 bg-white hover:bg-grey-10'}" aria-pressed="${on}"><span class="flex size-4 shrink-0 items-center justify-center rounded-full border ${on ? 'border-primary-500' : 'border-grey-50'}">${on ? '<span class="size-2 rounded-full bg-primary-500"></span>' : ''}</span><span class="flex flex-col gap-1"><span class="text-sm font-semibold text-grey-900">${esc(p.name)}</span><span class="text-xs font-medium text-grey-200">${esc(p.kind)}</span></span></button>`; }).join('')}</div></div>`
+  ? `<div class="flex flex-col gap-3 px-6" data-req="LAF-9 CL-11.3"><p class="flex flex-wrap items-center gap-2 text-sm font-semibold text-grey-600">1. Programme ${tagB('LAF-9 CL-11.3')}</p><div class="grid grid-cols-1 gap-3 lg:grid-cols-2">${LH_PROGS.filter((p) => (p.st || 'Live') === 'Live').map((p) => { const on = S.pgSel[c.id] === p.name; return `<button type="button" data-x="pgpick" data-v="${c.id}|${esc(p.name)}" class="flex items-center gap-3 rounded-lg border px-4 py-3 text-left ${on ? 'border-primary-300 bg-primary-10' : 'border-grey-20 bg-white hover:bg-grey-10'}" aria-pressed="${on}"><span class="flex size-4 shrink-0 items-center justify-center rounded-full border ${on ? 'border-primary-500' : 'border-grey-50'}">${on ? '<span class="size-2 rounded-full bg-primary-500"></span>' : ''}</span><span class="flex flex-col gap-1"><span class="text-sm font-semibold text-grey-900">${esc(p.name)}</span><span class="text-xs font-medium text-grey-200">${esc(p.kind)}</span></span></button>`; }).join('')}</div></div>`
   : `<div class="flex flex-col gap-2 px-6" data-req="LAF-9 CL-11.3"><p class="text-sm font-semibold text-grey-600">Programme ${tagB('LAF-9')}</p><p class="text-sm font-medium text-grey-600">${esc(pgChosen(c) || 'Not chosen')}</p></div>`;
 const progPicker = (c, sel, list, editable) => {
   if (!list.length) return pgBlock(c, editable);
