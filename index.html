@@ -517,7 +517,7 @@ const group = (label, icon, items, path) => `
   <li data-sidebar="menu-item" class="group/menu-item relative">
     <button type="button" data-sidebar="menu-button" data-active="false" class="${TOP}">${icon}<span>${label}</span>${ic('ph:caret-down', 'ml-auto size-4 duration-200 rotate-180')}</button>
     <div class="pl-6"><ul data-sidebar="menu-badge" class="border-sidebar-border flex min-w-0 translate-x-px flex-col mx-0 gap-1 border-none p-0">
-      ${items.map(([href, l]) => `<li><a href="#${href}" data-sidebar="menu-sub-button" data-active="${path === href || path.startsWith(href + '/')}" class="${SUB}"><span>${l}</span></a></li>`).join('')}
+      ${items.map(([href, l, kids]) => `<li><a href="#${href}" data-sidebar="menu-sub-button" data-active="${path === href || path.startsWith(href + '/')}" class="${SUB}"><span>${l}</span></a>${kids ? `<ul class="mt-1 flex flex-col gap-1 border-l border-grey-40 pl-2" style="margin-left:.75rem" aria-label="${l}">${kids.map(([h2, l2]) => `<li><a href="#${h2}" data-sidebar="menu-sub-button" data-active="${path === h2 || path.startsWith(h2 + '/')}" class="${SUB}"><span>${l2}</span></a></li>`).join('')}</ul>` : ''}</li>`).join('')}
     </ul></div>
   </li>`;
 const sidebar = (path, user, opts = {}) => `
@@ -536,7 +536,7 @@ const sidebar = (path, user, opts = {}) => `
             <li data-sidebar="menu-item" class="group/menu-item relative"><a href="#/overview" data-sidebar="menu-button" data-active="${path === '/overview'}" class="${TOP}">${ic('lucide:layout-dashboard', 'text-grey-80 size-5')}<span>Overview</span></a></li>
             ${group('Enrichment', ICO_ENRICH, [['/transactions', 'Transactions']], path)}
             ${group('Analytics', ic('lucide:chart-column', 'size-5 text-grey-80'), [['/analytics/dashboard', 'Dashboard'], ['/analytics/brands', 'Brands'], ['/analytics/categories', 'Categories']], path)}
-            ${group('Pulse', ic('ph:pulse', 'size-5 text-grey-80'), [['/pulse/campaign-manager', 'CLO Manager'], ['/pulse/affiliate-manager', 'Affiliate Manager'], ['/pulse/redemption-catalogue', 'Redemption Catalogue'], ['/pulse/card-management', 'Card Management'], ['/pulse/reports', 'Campaign Analytics'], ['/pulse/customer-service', 'Customer Service'], ['/pulse/programme', 'Loyalty Programmes']], path)}
+            ${group('Pulse', ic('ph:pulse', 'size-5 text-grey-80'), [['/pulse/campaign-manager', 'CLO Manager', [['/pulse/card-management', 'Card Management'], ['/pulse/reports', 'Campaign Analytics']]], ['/pulse/affiliate-manager', 'Affiliate Manager', [['/pulse/affiliate-analytics', 'Affiliate Analytics']]], ['/pulse/redemption-catalogue', 'Redemption Catalogue'], ['/pulse/customer-service', 'Customer Service'], ['/pulse/programme', 'Loyalty Programmes']], path)}
             <li data-sidebar="menu-item" class="group/menu-item relative"><a href="#/settings" data-sidebar="menu-button" data-active="${path === '/settings'}" class="${TOP}">${ic('ph:gear', 'size-5 text-grey-80')}<span>Settings</span></a></li>
           </ul>
         </div>
@@ -1443,7 +1443,8 @@ const reconList = (L) => `<div class="flex flex-col">${L.map((l, i) => l[3]
   : `<div class="flex items-center justify-between gap-4 border-b border-grey-20 py-2.5 ${i === L.length - 1 ? 'border-t-2 border-t-grey-900' : ''}" data-req="${l[2]}"><span class="text-sm font-semibold text-grey-600">${l[0]}</span><span class="text-sm font-semibold text-grey-900">${l[1]}</span></div>`).join('')}</div>`;
 function reports() {
   const s = S.rep, n = s.period, f = n / 12;
-  const all = camps().filter((c) => ['live', 'completed'].includes(c.status));
+  /* CLO campaigns only. Affiliate results are on their own page, Affiliate Analytics (Dennis, 11 Dec 2026). */
+  const all = camps().filter((c) => ['live', 'completed'].includes(c.status) && (!c.kind || c.kind === 'clo'));
   const brands = [...new Set(all.map((c) => c.brand))];
   const sel = s.sel || 'all';
   const chosen = sel === 'all' ? all : sel.startsWith('prog:') ? all.filter((c) => progOf(c) === sel.slice(5)) : sel.startsWith('brand:') ? all.filter((c) => c.brand === sel.slice(6)) : all.filter((c) => 'camp:' + c.id === sel);
@@ -1509,7 +1510,7 @@ function reports() {
   } else if (s.tab === 'sla') {
     b += card('Campaign Turnaround', 'Median days at each stage against the SLA.', tagP('CL-10.33 OM-11.12'), `<div class="flex flex-col gap-3">${[['Merchant request to Lune review', 1.2, 2], ['Lune review to your decision', 2.6, 3], ['Your acceptance to live', 0.8, 1]].map((x) => `<div class="grid items-center gap-3" style="grid-template-columns:minmax(12rem,16rem) minmax(0,1fr) 8rem"><span class="text-sm font-semibold text-grey-600">${x[0]}</span>${bar(x[1] / 3.2 * 100)}<span class="text-right text-sm font-semibold text-grey-900">${x[1]} days<br><span class="text-xs font-medium ${x[1] <= x[2] ? 'text-primary-400' : 'text-error-300'}">Target ${x[2]}, ${x[1] <= x[2] ? 'met' : 'missed'}</span></span></div>`).join('')}</div>`);
   }
-  return `<div class="flex flex-col gap-6 pb-8">${pageHead('Campaign Analytics', 'Results, cashback and transactions for any programme, brand or campaign.', legend())}${head}${b}</div>`;
+  return `<div class="flex flex-col gap-6 pb-8">${pageHead('Campaign Analytics', 'Results, cashback and transactions for your CLO campaigns.', legend())}${head}${b}</div>`;
 }
 
 /* ---------- Campaign details: Rules tab (Build 01, bank view) ---------- */
@@ -1720,7 +1721,7 @@ function campOps() {
 }
 
 /* ---------- Routing into the LuneHub shell ---------- */
-const PAGES = { '/pulse/cashback': ['Cashback & Settlement', settle], '/pulse/customer-service': ['Customer Service', service], '/pulse/reports': ['Campaign Analytics', reports], '/pulse/programme': ['Loyalty Programme', programme], '/pulse/ranking': ['Ranking & Testing', ranking], '/pulse/campaign-ops': ['Campaign Operations', campOps], '/pulse/affiliate-manager': ['Affiliate Manager', () => affiliatePage()], '/pulse/redemption-catalogue': ['Redemption Catalogue', () => redemptionPage()] };
+const PAGES = { '/pulse/cashback': ['Cashback & Settlement', settle], '/pulse/customer-service': ['Customer Service', service], '/pulse/reports': ['Campaign Analytics', reports], '/pulse/programme': ['Loyalty Programme', programme], '/pulse/ranking': ['Ranking & Testing', ranking], '/pulse/campaign-ops': ['Campaign Operations', campOps], '/pulse/affiliate-manager': ['Affiliate Manager', () => affiliatePage()], '/pulse/affiliate-analytics': ['Affiliate Analytics', () => affAnalytics()], '/pulse/redemption-catalogue': ['Redemption Catalogue', () => redemptionPage()] };
 const orig = { match: H.match, render: H.render.bind(H), after: H.after.bind(H) };
 let last = null;
 H.match = (p) => !!PAGES[p] || orig.match(p);
@@ -1914,6 +1915,136 @@ const affiliatePage = () => {
   const panel = card('Affiliate campaigns', 'Lune assigns them to your programmes and creates each tracking link and sub-ID.', tagB('CL-3.1 OM-1.1 OM-7.1 OM-2.6'),
     controls + bulk + ask + (total ? table(['Merchant · Campaign', 'Network', 'Type', 'Reward', 'Programme', 'Added', 'On for your customers'], body, [6]) : empty) + foot, false);
   return `<div class="flex flex-col gap-6 pb-8">${pageHead('Affiliate Manager', `${nf(onAll)} of ${nf(S.aff.length)} affiliate campaigns are on for your customers.`, legend())}${panel}</div>`;
+};
+
+/* ---------- Page: Affiliate Analytics ----------
+   Affiliate results only. Campaign Analytics stays CLO only (Dennis, 11 Dec 2026).
+   The layout follows the Admitad publisher reports: a tab for each view, a filter box and a table with a Total row.
+   Tabs map to Admitad: By Campaign = On Programs, Orders = On Actions, By Date = On Time, By SubID = On SubID, By Promo Code = On promo codes.
+   Order statuses and holds follow the networks: On hold for 30 days (travel 60), then Confirmed or Declined.
+   The SubID on each tracking link carries the customer reference. Customer reward = order amount x the campaign reward percent.
+   All figures are sample data, fixed by seed, so a reload shows the same numbers. */
+S.aan = { tab: 'camp', range: '90d', camp: '', net: '', how: '', st: '', by: 'day', sort: '', page: 1 };
+const AAN_PER = 25, AAN_DAY = 864e5;
+const AAN_TABS = [['camp', 'By Campaign'], ['orders', 'Orders'], ['date', 'By Date'], ['subid', 'By SubID'], ['code', 'By Promo Code']];
+const AAN_RANGES = [['today', 'Today'], ['yday', 'Yesterday'], ['7d', 'Last 7 days'], ['month', 'This month'], ['lmonth', 'Last month'], ['30d', 'Last 30 days'], ['90d', 'Last 90 days'], ['year', 'This year']];
+const AAN_BASKET = { Electronics: [600, 3400], Fashion: [150, 650], Beauty: [90, 420], Groceries: [140, 520], 'Food delivery': [45, 160], Coffee: [55, 300], Travel: [700, 4200], Streaming: [25, 90], 'Car care': [50, 260] };
+const AAN_ST = { Confirmed: 'ok', 'On hold': 'warn', Declined: 'bad' };
+const aanFx = (h) => { h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return h >>> 0; };
+const aanMix = (a, b, c = 0, d = 0) => aanFx(aanFx(aanFx(aanFx(a ^ 0x9e3779b9) + b) + c) + d) / 4294967296;
+const aanId = (a) => [...String(a.id) + a.m + a.name].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0, 2166136261);
+const aanToday = () => { const t = new Date(); return Math.floor(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) / AAN_DAY); };
+const aanSpan = (r) => {
+  const T = aanToday(), d = new Date(T * AAN_DAY), y = d.getUTCFullYear(), m = d.getUTCMonth(), dom = d.getUTCDate();
+  const doy = T - Date.UTC(y, 0, 1) / AAN_DAY + 1, prev = (Date.UTC(y, m, 1) - Date.UTC(y, m - 1, 1)) / AAN_DAY;
+  return ({ today: [T, T], yday: [T - 1, T - 1], '7d': [T - 6, T], month: [T - dom + 1, T], lmonth: [T - dom - prev + 1, T - dom], '30d': [T - 29, T], '90d': [T - 89, T], year: [T - doy + 1, T] })[r] || [T - 29, T];
+};
+const aanD = (D) => new Date(D * AAN_DAY).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const aanT = (ms) => aanD(Math.floor(ms / AAN_DAY)) + ' ' + new Date(ms).toISOString().slice(11, 16);
+const aanCode = (a) => a.m.replace(/[^A-Za-z]/g, '').slice(0, 6).toUpperCase() + a.pct + 'NB';
+const aanBlank = (k) => ({ k, views: 0, clicks: 0, orders: 0, amt: 0, reward: 0, Declined: 0, 'On hold': 0, Confirmed: 0 });
+const aanCamps = () => { const f = S.aan; return S.aff.filter((a) => (!f.camp || a.id === f.camp) && (!f.net || a.net === f.net) && (!f.how || a.how === f.how)); };
+const aanDay = (k, D) => {
+  const V = 20 + Math.floor(aanMix(k, 1) * 160), ctr = 0.04 + aanMix(k, 2) * 0.1, cr = 0.03 + aanMix(k, 3) * 0.07;
+  const views = Math.round(V * (0.55 + 0.9 * aanMix(k, D, 11))), clicks = Math.round(views * ctr * (0.7 + 0.6 * aanMix(k, D, 12))), e = clicks * cr;
+  return { views, clicks, n: Math.floor(e) + (aanMix(k, D, 13) < e % 1 ? 1 : 0) };
+};
+const aanOrder = (a, k, D, j, T) => {
+  const [lo, hi] = AAN_BASKET[a.cat] || [100, 500], amt = Math.round((lo + (hi - lo) * aanMix(k, D, j, 21)) * 100) / 100;
+  const hold = a.cat === 'Travel' ? 60 : 30, st = T - D < hold ? 'On hold' : aanMix(k, D, j, 22) < 0.12 ? 'Declined' : 'Confirmed';
+  const at = D * AAN_DAY + Math.floor((8 + aanMix(k, D, j, 23) * 15) * 3600e3), click = at - Math.floor((2 + aanMix(k, D, j, 24) * 240) * 60e3);
+  const cust = 'CUS-' + Math.floor(aanMix(Math.floor(aanMix(k, D, j, 25) * 480), 7) * 16777215).toString(16).toUpperCase().padStart(6, '0');
+  return { a, at, click, amt, reward: Math.round(amt * a.pct) / 100, st, cust, id: String(1340000000 + Math.floor(aanMix(k, D, j, 26) * 9999999)), code: a.how === 'code' ? (a.code || aanCode(a)) : '' };
+};
+let aanMemo = { key: '', v: null };
+const aanData = () => {
+  const f = S.aan, [D0, D1] = aanSpan(f.range), T = aanToday(), list = aanCamps(), now = Date.now() - new Date().getTimezoneOffset() * 6e4;
+  const key = [D0, D1, Math.floor(now / 36e5), f.camp, f.net, f.how, list.map((a) => a.id).join(',')].join('|');
+  if (aanMemo.key === key) return aanMemo.v;
+  const byCamp = [], byDay = new Map(), orders = [];
+  list.forEach((a) => {
+    const k = aanId(a), c = { ...aanBlank(a.id), a }; byCamp.push(c);
+    for (let D = D0; D <= D1; D++) {
+      const d = aanDay(k, D); let day = byDay.get(D); if (!day) byDay.set(D, (day = aanBlank(D)));
+      c.views += d.views; c.clicks += d.clicks; day.views += d.views; day.clicks += d.clicks;
+      for (let j = 0; j < d.n; j++) { const o = aanOrder(a, k, D, j, T); if (o.at > now) continue; orders.push(o); [c, day].forEach((x) => { x.orders++; x.amt += o.amt; x.reward += o.reward; x[o.st] += o.reward; }); }
+    }
+  });
+  aanMemo = { key, v: { byCamp, byDay: [...byDay.values()], orders } };
+  return aanMemo.v;
+};
+const aanBy = (orders, key, base) => { const m = new Map(); orders.forEach((o) => { const k = key(o); let r = m.get(k); if (!r) m.set(k, (r = { ...aanBlank(k), ...base(o) })); r.orders++; r.amt += o.amt; r.reward += o.reward; r[o.st] += o.reward; }); return [...m.values()]; };
+const aanSum = (rows) => rows.reduce((t, r) => { ['views', 'clicks', 'orders', 'amt', 'reward', 'Declined', 'On hold', 'Confirmed'].forEach((k) => { t[k] += r[k] || 0; }); return t; }, aanBlank(''));
+const aanCol = (k, h, f, o = {}) => ({ k, h, f, v: o.v || ((r) => r[k]), num: !!o.num, sum: !!o.sum, g: o.g || '' });
+const aanMoney = (k, h, g) => aanCol(k, h, (r) => aed(r[k] || 0), { num: 1, sum: 1, g });
+const aanRate = (k, h, n, d) => aanCol(k, h, (r) => (r[d] ? (r[n] / r[d] * 100).toFixed(2) + '%' : '–'), { v: (r) => (r[d] ? r[n] / r[d] : 0), num: 1, sum: 1 });
+const aanName = (a) => `<div class="flex items-center gap-3"><div class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-grey-40 bg-white"><img src="${LOGO_SRC(a.d)}" alt="" class="size-full"></div><span class="text-sm font-semibold text-grey-600">${esc(a.m)} · ${esc(a.name)}</span></div>`;
+const AAN_ORD = [aanCol('orders', 'Orders', (r) => nf(r.orders), { num: 1, sum: 1 }), aanMoney('amt', 'Order amount'),
+  aanMoney('Declined', 'Declined', 'Customer reward'), aanMoney('On hold', 'On hold', 'Customer reward'), aanMoney('Confirmed', 'Confirmed', 'Customer reward')];
+const AAN_MET = [aanCol('views', 'Views', (r) => nf(r.views), { num: 1, sum: 1 }), aanCol('clicks', 'Clicks', (r) => nf(r.clicks), { num: 1, sum: 1 }),
+  aanRate('ctr', 'CTR', 'clicks', 'views'), aanRate('cr', 'Conversion rate', 'orders', 'clicks')].concat(AAN_ORD);
+const AAN_CAMP = aanCol('name', 'Merchant · Campaign', (r) => aanName(r.a), { v: (r) => r.a.m + ' · ' + r.a.name });
+const aanView = () => {
+  const f = S.aan, d = aanData();
+  if (f.tab === 'orders') return { def: 'at:desc', sub: 'Each order the networks reported, with its status and the customer reward.', rows: f.st ? d.orders.filter((o) => o.st === f.st) : d.orders,
+    cols: [aanCol('at', 'Order time', (o) => aanT(o.at)), AAN_CAMP, aanCol('id', 'Order ID', (o) => o.id), aanCol('click', 'Click time', (o) => aanT(o.click)),
+      aanCol('how', 'Type', (o) => (o.a.how === 'code' ? 'Promo code' : 'Tracking link'), { v: (o) => o.a.how }), aanMoney('amt', 'Order amount'),
+      aanCol('st', 'Status', (o) => badge(o.st, AAN_ST[o.st])), aanMoney('reward', 'Customer reward'), aanCol('cust', 'SubID', (o) => o.cust), aanCol('code', 'Promo code', (o) => o.code || '–')] };
+  if (f.tab === 'date') {
+    const rows = f.by === 'month' ? [...d.byDay.reduce((m, r) => { const t = new Date(r.k * AAN_DAY), k = t.getUTCFullYear() * 12 + t.getUTCMonth(), s = aanSum([m.get(k) || aanBlank(k), r]); s.k = k; m.set(k, s); return m; }, new Map()).values()] : d.byDay;
+    const lab = (r) => (f.by === 'month' ? new Date(Date.UTC(Math.floor(r.k / 12), r.k % 12, 1)).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : aanD(r.k));
+    return { def: 'k:desc', sub: f.by === 'month' ? 'Results for each month.' : 'Results for each day.', rows, cols: [aanCol('k', 'Date', lab)].concat(AAN_MET) };
+  }
+  if (f.tab === 'subid') return { def: 'orders:desc', sub: 'Results for each SubID. The SubID on a tracking link carries the customer reference.', rows: aanBy(d.orders, (o) => o.cust, (o) => ({ cust: o.cust })), cols: [aanCol('cust', 'SubID', (r) => r.cust)].concat(AAN_ORD) };
+  if (f.tab === 'code') return { def: 'orders:desc', sub: 'Results for each promo code.', rows: aanBy(d.orders.filter((o) => o.code), (o) => o.code + '|' + o.a.id, (o) => ({ code: o.code, a: o.a })), cols: [aanCol('code', 'Promo code', (r) => r.code), AAN_CAMP].concat(AAN_ORD) };
+  return { def: 'orders:desc', sub: 'Results for each affiliate campaign.', rows: d.byCamp.filter((r) => r.views || r.orders), cols: [AAN_CAMP, aanCol('net', 'Network', (r) => badge(r.a.net, 'info'), { v: (r) => r.a.net })].concat(AAN_MET) };
+};
+const aanSorted = (V) => {
+  const [sk, sd] = (S.aan.sort || V.def).split(':'), col = V.cols.find((c) => c.k === sk) || V.cols[0];
+  return { sk, sd, rows: [...V.rows].sort((x, y) => { const a = col.v(x), b = col.v(y), c = typeof a === 'string' ? a.localeCompare(b) : a - b; return sd === 'asc' ? c : -c; }) };
+};
+const aanTable = (cols, rows, tot, sk, sd) => {
+  const grouped = cols.some((c) => c.g);
+  const th = (c, span) => `<th class="${TH}${c.num ? ' text-right' : ''}"${span ? ' rowspan="2"' : ''}${c.k === sk ? ` aria-sort="${sd === 'asc' ? 'ascending' : 'descending'}"` : ''}><button type="button" data-x="aansort" data-v="${c.k}" class="cursor-pointer uppercase hover:text-grey-700">${c.h}${c.k === sk ? (sd === 'asc' ? ' ↑' : ' ↓') : ''}</button></th>`;
+  let top = '', i = 0;
+  while (i < cols.length) {
+    const c = cols[i];
+    if (!c.g) { top += th(c, grouped); i++; continue; }
+    let n = 0; while (cols[i + n] && cols[i + n].g === c.g) n++;
+    top += `<th colspan="${n}" class="${TH} text-center border-b border-grey-20">${c.g}</th>`; i += n;
+  }
+  const sub = grouped ? `<tr>${cols.filter((c) => c.g).map((c) => th(c, false)).join('')}</tr>` : '';
+  const body = rows.map((r) => `<tr class="border-b border-grey-20 transition-colors hover:bg-primary-10">${cols.map((c) => `<td class="${TD}${c.num ? ' text-right' : ''}">${c.f(r)}</td>`).join('')}</tr>`).join('');
+  const total = `<tr class="bg-grey-10">${cols.map((c, n) => `<td class="${TD}${c.num ? ' text-right' : ''} font-bold text-grey-900">${n === 0 ? 'Total' : c.sum ? c.f(tot) : ''}</td>`).join('')}</tr>`;
+  return `<div class="w-full overflow-x-auto"><table class="w-full caption-bottom text-sm" id="aan-table"><thead><tr>${top}</tr>${sub}</thead><tbody>${body}${total}</tbody></table></div>`;
+};
+const aanCsv = () => {
+  const V = aanView(), { rows } = aanSorted(V), tx = document.createElement('textarea');
+  const txt = (h) => { tx.innerHTML = String(h).replace(/<[^>]+>/g, ''); return tx.value.replace(/ /g, ' '); };
+  const q = (s) => (/[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s);
+  const lines = [V.cols.map((c) => q((c.g ? c.g + ' ' : '') + c.h))].concat(rows.map((r) => V.cols.map((c) => q(txt(c.f(r))))));
+  const url = URL.createObjectURL(new Blob([lines.map((l) => l.join(',')).join('\n')], { type: 'text/csv' })), el = document.createElement('a');
+  el.href = url; el.download = `affiliate-${S.aan.tab}-${S.aan.range}.csv`; document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  toast(`Export started. ${nf(rows.length)} rows go to your downloads.`);
+};
+const affAnalytics = () => {
+  const f = S.aan; if (!AAN_TABS.some((t) => t[0] === f.tab)) f.tab = 'camp';
+  const [D0, D1] = aanSpan(f.range), V = aanView(), { sk, sd, rows } = aanSorted(V), tot = aanSum(V.rows), total = rows.length;
+  const pages = Math.max(1, Math.ceil(total / AAN_PER)); if (f.page > pages) f.page = pages;
+  const from = (f.page - 1) * AAN_PER, page = rows.slice(from, from + AAN_PER);
+  const opt = (k, label, list, w) => `<div style="width:${w}">${field('aan.' + k, label, select('aan.' + k, list, f[k]))}</div>`;
+  const dirty = f.range !== '90d' || f.camp || f.net || f.how || f.st;
+  const box = `<div class="mx-6 flex flex-col gap-3 rounded-xl bg-grey-10 px-4 py-4">
+    <div class="flex flex-wrap items-end gap-3">${opt('range', 'Date range', AAN_RANGES, '12rem')}<p class="pb-2 text-sm font-semibold text-grey-600">${aanD(D0)}${D1 !== D0 ? ' to ' + aanD(D1) : ''}</p></div>
+    <div class="flex flex-wrap items-end gap-3">${opt('camp', 'Campaign', [['', 'All campaigns']].concat(S.aff.map((a) => [a.id, a.m + ' · ' + a.name])), '20rem')}${opt('net', 'Network', [['', 'All networks'], ['Admitad', 'Admitad'], ['TakeAds', 'TakeAds']], '11rem')}${opt('how', 'Type', [['', 'Links and promo codes'], ['link', 'Tracking link'], ['code', 'Promo code']], '13rem')}${f.tab === 'orders' ? opt('st', 'Status', [['', 'All statuses'], ['On hold', 'On hold'], ['Confirmed', 'Confirmed'], ['Declined', 'Declined']], '11rem') : ''}${dirty ? `<div class="pb-0.5"><button type="button" data-x="aanclear" class="${BTN_OUT} h-9 px-3">Reset filter</button></div>` : ''}</div></div>`;
+  const by = f.tab === 'date' ? `<div class="px-6">${tabs(f.by, [['day', 'Daily'], ['month', 'By month']], 'aanby')}</div>` : '';
+  const empty = `<div class="px-6 py-16 text-center"><p class="text-base font-semibold text-grey-900">No affiliate results in this period</p><p class="text-sm font-medium text-grey-200">Change the date range or the filters.</p></div>`;
+  const pgBtn = (to, label, dis) => `<button type="button" data-x="aanpg" data-v="${to}" class="${BTN_OUT} h-9 px-3"${dis ? ' disabled' : ''}>${label}</button>`;
+  const foot = `<div class="border-grey-20 flex flex-wrap items-center justify-between gap-3 border-t bg-white px-4 py-2"><span class="text-primary-300 text-sm font-semibold">${total ? nf(from + 1) + ' to ' + nf(from + page.length) : '0'} of ${nf(total)} rows</span>${pages > 1 ? `<div class="flex items-center gap-2">${pgBtn(f.page - 1, 'Previous', f.page <= 1)}<span class="text-sm font-semibold text-grey-600">Page ${nf(f.page)} of ${nf(pages)}</span>${pgBtn(f.page + 1, 'Next', f.page >= pages)}</div>` : ''}</div>`;
+  const title = (AAN_TABS.find((t) => t[0] === f.tab) || AAN_TABS[0])[1];
+  const panel = card(title, V.sub, `<button type="button" class="${BTN_OUT}" data-x="aanexp"${total ? '' : ' disabled'}>${ic('ph:download-simple', 'size-4')} Export CSV</button>`,
+    box + by + (total ? aanTable(V.cols, page, tot, sk, sd) : empty) + foot, false);
+  return `<div class="flex flex-col gap-6 pb-8">${pageHead('Affiliate Analytics', 'Views, clicks, orders and customer rewards from your affiliate campaigns.')}<div>${tabs(f.tab, AAN_TABS, 'aantab')}</div>${panel}</div>`;
 };
 /* Redemption Catalogue (RC-20, RC-21, RC-22, RC-24, RC-25, RC-28).
    A points programme has a redemption catalogue. Lune activates a supplier and a category for the
@@ -2152,6 +2283,12 @@ document.addEventListener('click', (e) => {
   if (x === 'rcbulkno') S.rcq.ask = '';
   if (x === 'rcbulkok') { const want = S.rcq.ask === 'in', set = rcFiltered(); let n = 0; set.forEach((it) => { if (!!it.on !== want) { it.on = want; it.rk = want ? 1e9 : 0; n++; } }); rcReRank(); S.rcq.ask = ''; toast(`${nf(n)} item${n === 1 ? '' : 's'} ${want ? 'included' : 'excluded'}. ${nf(set.length - n)} ${set.length - n === 1 ? 'was' : 'were'} already ${want ? 'included' : 'excluded'}.`); }
   if (x === 'affbulkok') { const want = S.affq.ask === 'on', set = affFiltered(); let n = 0; set.forEach((a) => { if (!!a.on !== want) { a.on = want; n++; } }); S.affq.ask = ''; toast(`${nf(n)} affiliate campaign${n === 1 ? '' : 's'} turned ${want ? 'on' : 'off'}. ${nf(set.length - n)} were already ${want ? 'on' : 'off'}.`); }
+  if (x === 'aantab') { S.aan.tab = v; S.aan.sort = ''; S.aan.page = 1; }
+  if (x === 'aanby') { S.aan.by = v; S.aan.sort = ''; S.aan.page = 1; }
+  if (x === 'aansort') { const cur = (S.aan.sort || aanView().def).split(':'); S.aan.sort = v + ':' + (cur[0] === v && cur[1] === 'desc' ? 'asc' : 'desc'); S.aan.page = 1; }
+  if (x === 'aanpg') S.aan.page = +v;
+  if (x === 'aanclear') Object.assign(S.aan, { range: '90d', camp: '', net: '', how: '', st: '', page: 1 });
+  if (x === 'aanexp') return aanCsv();
   if (x === 'choose') setPath(t.dataset.k, v);
   if (x === 'toggle') setPath(t.dataset.k, !getPath(t.dataset.k));
   if (x === 'fail') { const f = S.settle.failed[+v]; if (t.dataset.a === 'retry') { f.tries++; f.status = 'Retry scheduled'; toast('Retry sent with the next file.'); } else { f.status = 'Closed: not paid'; toast('Closed as not paid.'); } }
@@ -2171,6 +2308,7 @@ document.addEventListener('change', (e) => {
   if (t.dataset.x === 'in' && t.tagName === 'SELECT') setPath(t.dataset.k, t.value);
   if (t.dataset.x === 'set' && /^affq\./.test(t.dataset.k)) { setPath(t.dataset.k, t.value); S.affq.page = 1; S.affq.ask = ''; rerender(); }
   if (t.dataset.x === 'set' && /^rcq\./.test(t.dataset.k)) { setPath(t.dataset.k, t.value); S.rcq.page = 1; S.rcq.ask = ''; rerender(); }
+  if (t.dataset.x === 'set' && /^aan\./.test(t.dataset.k)) { setPath(t.dataset.k, t.value); S.aan.page = 1; rerender(); }
   if (t.dataset.x === 'set' && t.dataset.k === 'rc.pid') { S.rc.pid = t.value; S.rcq.page = 1; S.rcq.ask = ''; rerender(); }
   if (t.dataset.x === 'set') { if (t.dataset.k === 'rep.period') { S.rep.period = +t.value; rerender(); } if (t.dataset.k === 'rep.sel') { S.rep.sel = t.value; rerender(); } if (t.dataset.k === 'prog.pid') { S.prog.pid = t.value; rerender(); } }
 });
@@ -3270,7 +3408,7 @@ render();
       return { id: o.id, m: o.brand.name, d: o.brand.domain, name: o.title, cat: o.brand.category, net: NET[o.partner_id] || o.partner_id,
         how: code ? 'code' : 'link', pct: +o.reward_pct, prog: (o.meta && o.meta.prog) || 'Nova Rewards',
         on: !!o.enabled && netOn(s, o.partner_id), own: !!o.enabled, ts: t0 - (3 + i * 2) * 864e5,
-        reward: code ? (+o.reward_pct) + '% off with code' : (+o.reward_pct) + '% cashback' };
+        reward: code ? (+o.reward_pct) + '% off with code' : (+o.reward_pct) + '% cashback', code: o.promo_code ? 'NOVA' + o.promo_code : '' };   // same code the wallet shows: bank code + suffix
     });
     S.aff.length = 0; aff.forEach(function (a) { S.aff.push(a); });
     var rk = 0;
