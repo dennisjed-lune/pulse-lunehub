@@ -109,7 +109,7 @@ const txCell = (tx, decision) => `<span data-req="CL-9.3 CL-10.22">${esc(tx)}<br
 const seedOf = (id) => [...String(id)].reduce((a, ch) => a + ch.charCodeAt(0), 0);
 /* Same split as Pulse Admin: Nova Bank put its Carrefour and Subway offers into Nova Everyday Cashback. */
 const progOf = (c) => (['Carrefour', 'Subway', 'Lulu', 'Shell'].includes(c.brand) ? 'Nova Everyday Cashback' : 'Nova Rewards');
-const campSettle = () => camps().filter((c) => ['live', 'completed'].includes(c.status)).map((c) => { const k = seedOf(c.id); const earned = Math.round((c.budget || 50000) * (0.18 + (k % 23) / 100)); const rev = Math.round(earned * (0.02 + (k % 5) / 100)); const hold = Math.round((earned - rev) * (c.status === 'completed' ? 0 : 0.35 + (k % 9) / 100)); return { id: c.id, title: `${c.brand} · ${c.name}`, n: Math.round(earned / 9), earned, rev, hold, pay: earned - rev - hold }; });
+const campSettle = () => camps().filter((c) => ['live', 'completed'].includes(c.status)).map((c) => { const t = campTxData(c); return { id: c.id, title: `${c.brand} · ${c.name}`, n: t.q, earned: t.acc, rev: t.rev, hold: t.hold, pay: t.pay }; });   // from the campaign transactions
 /* Reason codes (CL-2.27): one glossary for every table. Label for people, code for files and the API. */
 const REASONS = {
   not_activated: ['Offer not activated', 'The customer did not activate the offer before the purchase.', 'Rejected'],
@@ -126,13 +126,88 @@ const reasonText = (code) => code && REASONS[code] ? `<span class="font-mono tex
 const reasonCell = (code) => code && REASONS[code] ? `<span class="text-sm" title="${esc(REASONS[code][1])}">${reasonText(code)}</span>` : '<span class="text-grey-100">–</span>';
 const reasonGlossary = () => card('Reason Codes', 'Each purchase that did not earn, or was reversed, has one reason code. Files and the API use the code.', tagB('CL-2.27') + `<button type="button" class="${BTN_OUT} h-8 px-3" data-x="rcg">Close</button>`,
   table(['Code', 'Reason', 'What it means', 'Decision'], Object.entries(REASONS).map(([k, v]) => ({ attr: 'data-req="CL-2.27"', cells: [`<span class="font-mono text-xs">${k}</span>`, `<span class="font-semibold text-grey-900">${v[0]}</span>`, `<span class="whitespace-normal">${v[1]}</span>`, badge(v[2], v[2] === 'Rejected' ? 'bad' : 'warn')] }))), false);
-const campTxRows = (c, withCamp) => {
-  const k = seedOf(c.id); const D = [['Qualified', ''], ['Qualified', ''], ['Rejected', 'below_min_spend'], ['Qualified', ''], ['Reversed', 'refund_in_hold'], ['Rejected', 'not_activated'], ['Qualified', '']];
-  const hold = c.refund || 30;
-  return D.map((d, i) => { const amt = ((k * (i + 3)) % 180) + 22 + (i % 2 ? 0.5 : 0); const raw = Math.round(amt * (c.cashback || 10)) / 100; const cb = d[0] === 'Qualified' ? Math.min(raw, c.cap || raw) : d[0] === 'Reversed' ? -raw : 0; const days = i * 2 + 1; const live = d[0] === 'Qualified' && days < hold && c.status === 'live';
-    return { cells: (withCamp ? [`<span class="font-semibold text-grey-900">${esc(c.brand)}</span> · ${esc(c.name)}`] : []).concat([`CUS-${((k * (i + 7) * 2654435761) >>> 8).toString(16).toUpperCase().slice(0, 6)}`, txCell(`NB-TX-${8700 + ((k + i * 37) % 299)}-${String((k * 13 + i * 911) % 10000).padStart(4, '0')}`, d[0]), i ? `${days} days ago` : 'Yesterday', aed(amt), badge(d[0], d[0] === 'Rejected' ? 'bad' : d[0] === 'Reversed' ? 'warn' : 'ok'), reasonCell(d[1]), aed(cb), d[0] === 'Qualified' ? (live ? `in ${hold - days} days` : 'Ended') : '–', d[0] === 'Qualified' ? (live ? 'In hold' : 'Payable') : '–']) }; });
+/* ---------- Campaign transactions (Dennis, 11 Dec 2026): the real Nova Bank purchases at the campaign brand, from the shared
+   data (HUBDATA, the same rows as the Transactions page and Supabase). Pulse's rules decide each purchase:
+   card product selected, customer activated, minimum spend, cap per transaction, cap per customer, budget.
+   Campaign Analytics, Cashback & Settlement and the campaign page all add up these same rows.
+   Pulse decides purchases in the nightly run, so the rows end yesterday (the page says "Data to yesterday"). ---------- */
+const HB = () => window.HUBDATA;
+const hmix = (a, b) => { let h = Math.imul((a >>> 0) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35); h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+const BIDX = {};
+const bIdx = (name) => { const H = HB(); if (!H) return -1; if (!(name in BIDX)) { const b = H.ALL.find((x) => x.name === name); BIDX[name] = b ? b.i : -1; } return BIDX[name]; };
+const txDayOf = (v) => { const H = HB(), d = new Date(v); d.setHours(0, 0, 0, 0); return H.NDAYS - 1 - Math.round((H.T0 - d) / 864e5); };
+const minSpendOf = (c) => +(((c.desc || '').match(/Minimum spend AED\s*([\d,]+)/) || [])[1] || '0').replace(/,/g, '');
+const capTxOf = (c) => Math.max(5, Math.round((c.cap || 0) * 0.4 / 5) * 5);   // the same cap per transaction the campaign page shows
+/* Each customer pays with one card product. The split follows the cardholders on Card Management. */
+const cardOfCust = (cu) => { const K = DB().cards || []; const tot = K.reduce((a, k) => a + (k.holders || 1), 0); let x = hmix(cu, 99) * tot; for (const k of K) { x -= (k.holders || 1); if (x < 0) return k.id; } return K.length ? K[K.length - 1].id : 0; };
+const TXC = {};
+const campTxData = (c) => {
+  const H = HB(), bi = c ? bIdx(c.brand) : -1;
+  const empty = { rows: [], q: 0, qn: 0, spend: 0, acc: 0, rev: 0, hold: 0, pay: 0, cust: 0 };
+  if (!H || bi < 0 || !['live', 'completed'].includes(c.status)) return empty;
+  const key = [c.start, c.end, c.status, (c.selected || []).join('.'), c.activations, c.audience, c.cashback, c.cap, c.budget, c.refund, c.desc].join('|');
+  if (TXC[c.id] && TXC[c.id].key === key) return TXC[c.id].all;
+  const st0 = new Date(c.start), s0 = Math.max(0, txDayOf(c.start)), e0 = Math.min(H.NDAYS - 2, txDayOf(c.end)), startMin = txDayOf(c.start) === s0 ? st0.getHours() * 60 + st0.getMinutes() : 0;
+  const min = minSpendOf(c), capTx = capTxOf(c), capCu = c.cap || Infinity, budget = c.budget || Infinity, pct = (c.cashback || 0) / 100;
+  /* Activated customers: the campaign's activation rate, higher among the customers who shop at the brand. No activations, no cashback. */
+  const p = Math.min(0.92, 3 * (c.activations || 0) / Math.max(1, c.audience || 1));
+  const sel = new Set(c.selected || []), perCu = new Map(), rows = [];
+  let spent = 0;
+  for (let d = s0; d <= e0; d++) for (let i = H.dayStart[d]; i < H.dayStart[d + 1]; i++) {
+    if (H.tBrand[i] !== bi || (d === s0 && H.tMin[i] < startMin)) continue;
+    const cu = H.tCust[i], amt = Math.round(H.tAmt[i] * 100) / 100;
+    let dec = 'Rejected', why = '', cb = 0;
+    if (sel.size && !sel.has(cardOfCust(cu))) why = 'card_bin_not_selected';
+    else if (hmix(cu, c.id) >= p) why = 'not_activated';
+    else if (amt < min) why = 'below_min_spend';
+    else {
+      const got = perCu.get(cu) || 0;
+      if (got >= capCu - 0.005) why = 'cap_customer';
+      else if (spent >= budget - 0.005) why = 'budget_used';
+      else {
+        cb = Math.round(Math.min(amt * pct, capTx, capCu - got, budget - spent) * 100) / 100;
+        if (hmix(i, 7) < 0.025) { dec = 'Reversed'; why = 'refund_in_hold'; }   // refunded in the hold period: the cap and budget come back
+        else { dec = 'Qualified'; perCu.set(cu, got + cb); spent += cb; }
+      }
+    }
+    rows.push({ i, d, cu, amt, dec, why, cb });
+  }
+  rows.reverse();   // newest first
+  const all = { rows, ...txTotals(c, rows, 0) };
+  TXC[c.id] = { key, all };
+  return all;
 };
-const campTx = (c) => (!c || !['live', 'completed'].includes(c.status)) ? '' : (S.rcg ? reasonGlossary() : '') + card('Transactions', 'Each purchase on this campaign, with the decision Pulse recorded and the cashback.', `<button type="button" class="${BTN_OUT}" data-x="rcg">Reason codes</button><button type="button" class="${BTN_OUT}" data-x="export" data-v="CSV" data-req="LAF-175">${ic('ph:download-simple', 'size-4')} Export CSV</button>` + tagB('CL-9.3 LAF-168 LAF-169'), table(['Customer', 'Transaction and reward reference', 'When', 'Amount', 'Decision', 'Reason', 'Cashback', 'Hold ends', 'Status'], campTxRows(c, false), [3, 6]), false);
+/* Totals of the rows on or after day `from` (0 = all). Reversed purchases qualified first, so they count as accrued and reversed. */
+const txTotals = (c, rows, from) => {
+  const H = HB(), hold = c.refund || 30, t = { q: 0, qn: 0, spend: 0, acc: 0, rev: 0, hold: 0, pay: 0, cust: 0 }, cs = new Set();
+  rows.forEach((r) => { if (r.d < from || r.dec === 'Rejected') return; t.q++; t.spend += r.amt; t.acc += r.cb;
+    if (r.dec === 'Reversed') t.rev += r.cb; else { t.qn++; cs.add(r.cu); if (H.NDAYS - 1 - r.d < hold) t.hold += r.cb; } });
+  t.pay = t.acc - t.rev - t.hold; t.cust = cs.size;
+  return t;
+};
+const txFrom = (months) => { const H = HB(); return H ? Math.max(0, H.NDAYS - 1 - Math.round(months * 30.44)) : 0; };
+const txWhen = (r) => { const H = HB(), age = H.NDAYS - 1 - r.d, hm = `${String(Math.floor(H.tMin[r.i] / 60)).padStart(2, '0')}:${String(H.tMin[r.i] % 60).padStart(2, '0')}`; return age === 0 ? `Today ${hm}` : age === 1 ? `Yesterday ${hm}` : age < 30 ? `${age} days ago` : H.dayDate(r.d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
+const txRow = (c, r, withCamp) => {
+  const H = HB(), hold = c.refund || 30, age = H.NDAYS - 1 - r.d, inHold = r.dec === 'Qualified' && age < hold;
+  const status = r.dec !== 'Qualified' ? '–' : inHold ? 'In hold' : age === hold ? 'Payable' : 'Paid';
+  return { cells: (withCamp ? [`<span class="font-semibold text-grey-900">${esc(c.brand)}</span> · ${esc(c.name)}`] : []).concat([
+    H.CUST_ID(r.cu), txCell(String(H.BASE_ID + r.i), r.dec), txWhen(r), aed(r.amt),
+    badge(r.dec, r.dec === 'Rejected' ? 'bad' : r.dec === 'Reversed' ? 'warn' : 'ok'), reasonCell(r.why),
+    aed(r.dec === 'Reversed' ? -r.cb : r.cb), inHold ? `in ${hold - age} days` : '–', status]) };
+};
+/* One table for one or more campaigns: newest first, 25 rows a page. */
+const TX_PAGE = 25;
+const txTable = (list, from, pageKey, withCamp) => {
+  const all = [];
+  list.forEach((c) => campTxData(c).rows.forEach((r) => { if (r.d >= from) all.push([c, r]); }));
+  all.sort((a, b) => b[1].i - a[1].i);
+  const pages = Math.max(1, Math.ceil(all.length / TX_PAGE)), pg = Math.min((S.txpg || {})[pageKey] || 1, pages);
+  const rows = all.slice((pg - 1) * TX_PAGE, pg * TX_PAGE).map(([c, r]) => txRow(c, r, withCamp));
+  const btn = (to, l, dis) => `<button type="button" data-x="txpg" data-v="${pageKey}:${to}" class="${BTN_OUT} h-9 px-3"${dis ? ' disabled' : ''}>${l}</button>`;
+  const foot = `<div class="flex flex-wrap items-center justify-between gap-3 px-6 pb-4"><span class="text-sm font-medium text-grey-400">${all.length ? `${nf((pg - 1) * TX_PAGE + 1)}–${nf(Math.min(pg * TX_PAGE, all.length))} of ${nf(all.length)} purchases` : 'No purchases yet'}</span>${pages > 1 ? `<div class="flex items-center gap-2">${btn(pg - 1, 'Previous', pg <= 1)}<span class="text-sm font-medium text-grey-600">Page ${pg} of ${nf(pages)}</span>${btn(pg + 1, 'Next', pg >= pages)}</div>` : ''}</div>`;
+  return table((withCamp ? ['Campaign'] : []).concat(['Customer', 'Transaction and reward reference', 'When', 'Amount', 'Decision', 'Reason', 'Cashback', 'Hold ends', 'Status']), rows, withCamp ? [4, 7] : [3, 6]) + foot;
+};
+const campTx = (c) => (!c || !['live', 'completed'].includes(c.status)) ? '' : (S.rcg ? reasonGlossary() : '') + card('Transactions', 'Each purchase on this campaign, with the decision Pulse recorded and the cashback.', `<button type="button" class="${BTN_OUT}" data-x="rcg">Reason codes</button><button type="button" class="${BTN_OUT}" data-x="export" data-v="CSV" data-req="LAF-175">${ic('ph:download-simple', 'size-4')} Export CSV</button>` + tagB('CL-9.3 LAF-168 LAF-169'), txTable([c], 0, 'c' + c.id, false), false);
 function settle() {
   const s = S.settle;
   const T = pickTab(s, [['runs', 'Nightly Runs']]);
@@ -300,17 +375,18 @@ function reports() {
   const progs = [...new Set(all.map(progOf))];
   const opts = [['all', 'All campaigns']].concat(progs.map((x) => ['prog:' + x, 'Programme: ' + x])).concat(brands.map((x) => ['brand:' + x, 'All ' + x + ' campaigns'])).concat(all.map((c) => ['camp:' + c.id, c.brand + ' · ' + c.name]));
   /* Sample figures for each campaign. Every total is the sum of the selected campaigns. */
-  const st = (c) => { const k = seedOf(c.id), cs = campSettle().find((x) => x.id === c.id); const aud = 6000 + ((k * k * 131) % 47000) + (c.budget || 50000) / 10; const views = Math.round(aud * (0.55 + (k % 9) / 50)); const acts = Math.round(views * (0.38 + (k % 7) / 50)); const q = Math.round(acts * (0.42 + (k % 5) / 50)); return { c, aud: Math.round(aud), views: Math.round(views * f), acts: Math.round(acts * f), q: Math.round(q * f), spend: Math.round(q * f * (85 + k % 60)), acc: Math.round(cs.earned * f), rev: Math.round(cs.rev * f), hold: cs.hold, pay: Math.round(cs.pay * f) }; };
+  const from = txFrom(n);
+  const st = (c) => { const t = txTotals(c, campTxData(c).rows, from); const acts = c.activations || 0; return { c, aud: c.audience || 0, views: Math.max(c.views || 0, acts), acts, q: t.q, qn: t.qn, spend: Math.round(t.spend), acc: t.acc, rev: t.rev, hold: t.hold, pay: t.pay }; };   // from the campaign transactions
   const R = chosen.map(st); const sum = (key) => R.reduce((a, r) => a + r[key], 0);
   const one = chosen.length === 1 ? chosen[0] : null;
   const head = `<div class="flex flex-wrap items-end justify-between gap-3"><div class="flex flex-wrap items-end gap-3" data-req="CL-10.19 CL-10.5 OM-7.3 OM-7.6 LAF-182"><div style="min-width:18rem">${field('rep.sel', 'Programme, brand or campaign', select('rep.sel', opts, sel))}</div><div class="w-44">${field('rep.period', 'Period', select('rep.period', [[3, 'Last 3 months'], [6, 'Last 6 months'], [12, 'Last 12 months']], n))}</div></div><div class="flex items-center gap-2" data-req="LAF-175 OM-7.6"><button type="button" class="${BTN_OUT}" data-x="export" data-v="CSV">${ic('ph:download-simple', 'size-4')} Export CSV</button><button type="button" class="${BTN_OUT}" data-x="export" data-v="PDF">${ic('ph:download-simple', 'size-4')} Export PDF</button>${P() ? `<button type="button" class="${BTN_OUT}" data-x="toast" data-v="Scheduled delivery is set." data-req="CL-10.29 CL-10.31">${ic('ph:calendar-blank', 'size-4')} Schedule</button>${tagP('CL-10.29 CL-10.31')}` : ''}${tagB('LAF-175 OM-7.6')}</div></div>${P() ? `<p class="flex items-center gap-2 text-xs font-medium text-grey-100" data-req="CL-10.14"><span class="size-2 rounded-full bg-primary-300"></span>Data to yesterday. Last successful run 06:04 GST. ${tagP('CL-10.14')}</p>` : ''}<div>${tabs(s.tab, T, 'rtab')}</div>`;
   const scope = one ? `${esc(one.brand)} · ${esc(one.name)}` : sel.startsWith('prog:') ? `${esc(sel.slice(5))} programme` : sel.startsWith('brand:') ? `All ${esc(sel.slice(6))} campaigns` : `All ${chosen.length} campaigns`;
   let b = '';
   if (s.tab === 'perf') {
-    b += KPIS([kpi('Audience', 'ph:users-three-fill', nf(sum('aud')), 'Customers with a selected card', 'CL-10.1 CL-10.18 OM-7.1'), kpi('Offer Views', 'ph:eye-fill', nf(sum('views')), `Last ${n} months`, 'CL-10.1'), kpi('Activations', 'ph:user-circle-check-fill', nf(sum('acts')), `${(sum('acts') / sum('views') * 100).toFixed(1)}% of views`, 'CL-10.1'), kpi('Qualifying Purchases', 'ph:seal-check-fill', nf(sum('q')), `${aed0(sum('spend'))} spend`, 'CL-10.1')]);
-    { const F = [['Offer seen', sum('views'), 'CL-10.3'], ['Activated', sum('acts'), 'CL-10.3'], ['Qualifying purchase', sum('q'), 'CL-10.3'], ['Cashback earned', Math.round(sum('q') * .965), 'CL-10.15']]; b += card('Offer Funnel', `${scope}. Percent of the step before.`, tagB('CL-10.4 OM-7.2'), `<div class="flex flex-col gap-3">${F.map((x, i) => `<div class="grid items-center gap-3" style="grid-template-columns:9.5rem minmax(0,1fr) 5.5rem" data-req="${x[2]}"><span class="text-sm font-semibold text-grey-600">${x[0]}</span>${bar(x[1] / F[0][1] * 100)}<span class="text-right text-sm font-semibold text-grey-900">${nf(x[1])}<br><span class="text-xs font-medium text-grey-100">${i ? (x[1] / F[i - 1][1] * 100).toFixed(1) + '%' : '100%'}</span></span></div>`).join('')}</div>`); }
+    b += KPIS([kpi('Audience', 'ph:users-three-fill', nf(sum('aud')), 'Customers with a selected card', 'CL-10.1 CL-10.18 OM-7.1'), kpi('Offer Views', 'ph:eye-fill', nf(sum('views')), `Last ${n} months`, 'CL-10.1'), kpi('Activations', 'ph:user-circle-check-fill', nf(sum('acts')), (sum('views') ? `${(sum('acts') / sum('views') * 100).toFixed(1)}% of views` : 'No views yet'), 'CL-10.1'), kpi('Qualifying Purchases', 'ph:seal-check-fill', nf(sum('q')), `${aed0(sum('spend'))} spend`, 'CL-10.1')]);
+    { const F = [['Offer seen', sum('views'), 'CL-10.3'], ['Activated', sum('acts'), 'CL-10.3'], ['Qualifying purchase', sum('q'), 'CL-10.3'], ['Cashback earned', sum('qn'), 'CL-10.15']]; b += card('Offer Funnel', `${scope}. Percent of the step before.`, tagB('CL-10.4 OM-7.2'), `<div class="flex flex-col gap-3">${F.map((x, i) => `<div class="grid items-center gap-3" style="grid-template-columns:9.5rem minmax(0,1fr) 5.5rem" data-req="${x[2]}"><span class="text-sm font-semibold text-grey-600">${x[0]}</span>${bar(x[1] / F[0][1] * 100)}<span class="text-right text-sm font-semibold text-grey-900">${nf(x[1])}<br><span class="text-xs font-medium text-grey-100">${i ? (x[1] / F[i - 1][1] * 100).toFixed(1) + '%' : '100%'}</span></span></div>`).join('')}</div>`); }
     { const m = MON.slice(-n), sa = ACT.slice(-n).reduce((x, y) => x + y, 0), sq = QTX.slice(-n).reduce((x, y) => x + y, 0), A = ACT.slice(-n).map((v) => Math.round(v * sum('acts') / sa)), Q = QTX.slice(-n).map((v) => Math.round(v * sum('q') / sq)), mx = Math.max(...A, 1); b += card('Performance Over Time', `${scope} · activations and qualifying purchases by month`, tagB('CL-10.2'), `<div class="flex items-end gap-2" style="height:12rem">${A.map((v, i) => `<div class="flex h-full flex-1 flex-col justify-end gap-1" data-req="CL-10.2" title="${m[i]}: ${nf(v)} activations, ${nf(Q[i])} purchases"><div class="flex flex-1 items-end justify-center gap-0.5"><span style="height:${v / mx * 100}%;width:40%;background:var(--color-primary-500);border-radius:3px 3px 0 0"></span><span style="height:${Q[i] / mx * 100}%;width:40%;background:var(--color-primary-300);border-radius:3px 3px 0 0"></span></div><span class="text-center text-xs font-medium text-grey-100">${m[i]}</span></div>`).join('')}</div><div class="flex gap-4 text-xs font-medium text-grey-400"><span class="flex items-center gap-1.5"><i style="width:10px;height:10px;border-radius:2px;background:var(--color-primary-500)"></i>Activations</span><span class="flex items-center gap-1.5"><i style="width:10px;height:10px;border-radius:2px;background:var(--color-primary-300)"></i>Qualifying purchases</span></div>`); }
-    b += card('Results by Campaign', `${scope} · last ${n} months`, tagB('CL-10.1 CL-10.5 CL-10.7 CL-10.18 OM-7.1') + (P() ? tagP('CL-10.5 CL-10.12 CL-10.13') : ''), table(['Campaign', 'Programme', 'Audience', 'Views', 'Activations', 'Activation rate', 'Qualifying', 'Spend', 'Reward earned'], R.map((r) => ({ cells: [`<span class="font-semibold text-grey-900">${esc(r.c.brand)}</span> · ${esc(r.c.name)}`, badge(progOf(r.c), 'out'), nf(r.aud), nf(r.views), nf(r.acts), (r.acts / r.views * 100).toFixed(1) + '%', nf(r.q), aed0(r.spend), curOf(r.c) === 'points' ? ptsTxt(toPts(r.acc)) : aed0(r.acc)] })), [2, 3, 4, 5, 6, 7, 8]), false);
+    b += card('Results by Campaign', `${scope} · last ${n} months`, tagB('CL-10.1 CL-10.5 CL-10.7 CL-10.18 OM-7.1') + (P() ? tagP('CL-10.5 CL-10.12 CL-10.13') : ''), table(['Campaign', 'Programme', 'Audience', 'Views', 'Activations', 'Activation rate', 'Qualifying', 'Spend', 'Reward earned'], R.map((r) => ({ cells: [`<span class="font-semibold text-grey-900">${esc(r.c.brand)}</span> · ${esc(r.c.name)}`, badge(progOf(r.c), 'out'), nf(r.aud), nf(r.views), nf(r.acts), r.views ? (r.acts / r.views * 100).toFixed(1) + '%' : '–', nf(r.q), aed0(r.spend), curOf(r.c) === 'points' ? ptsTxt(toPts(r.acc)) : aed0(r.acc)] })), [2, 3, 4, 5, 6, 7, 8]), false);
   } else if (s.tab === 'cashback') {
     /* Each programme has one reward currency (LAF-11). A points programme never accrues payable cashback.
        Columns follow the programme in the filter above. A mixed selection keeps one table and labels each row. */
@@ -350,8 +426,7 @@ function reports() {
       : [[`Cashback programmes: ${[...new Set(Rc.map((r) => progOf(r.c)))].join(', ')}`, '', '', 1]].concat(cashL, [[`Points programmes: ${[...new Set(Rp.map((r) => progOf(r.c)))].join(', ')}`, '', '', 1]], ptsL, [['Cash payable, both programmes', aed0(cashPay + redeemAed), 'CL-7.1 CL-7.14']]);
     b += card('Reconciliation', `${scope}. Totals tie to the ${onlyPts ? 'points' : onlyCash ? 'cashback' : 'cashback and points'} ledger and to each source transaction.`, tagB('CL-7.14 CL-10.16 LAF-59' + (onlyCash ? '' : ' LAF-170')), reconList(L));
   } else if (s.tab === 'tx') {
-    const rows = chosen.slice(0, one ? 1 : 4).flatMap((c) => campTxRows(c, !one));
-    b += (S.rcg ? reasonGlossary() : '') + card('Transactions', `${scope}. Each purchase with the decision Pulse recorded and the cashback.${one ? '' : ' Pick one campaign to see all of its transactions.'}`, `<button type="button" class="${BTN_OUT}" data-x="rcg">Reason codes</button><button type="button" class="${BTN_OUT}" data-x="export" data-v="CSV" data-req="LAF-175">${ic('ph:download-simple', 'size-4')} Export CSV</button>` + tagB('CL-9.3 LAF-168 LAF-169'), table((one ? [] : ['Campaign']).concat(['Customer', 'Transaction and reward reference', 'When', 'Amount', 'Decision', 'Reason', 'Cashback', 'Hold ends', 'Status']), rows, one ? [3, 6] : [4, 7]), false);
+    b += (S.rcg ? reasonGlossary() : '') + card('Transactions', `${scope}. Each purchase with the decision Pulse recorded and the cashback.${one ? '' : ' Newest first, all selected campaigns.'}`, `<button type="button" class="${BTN_OUT}" data-x="rcg">Reason codes</button><button type="button" class="${BTN_OUT}" data-x="export" data-v="CSV" data-req="LAF-175">${ic('ph:download-simple', 'size-4')} Export CSV</button>` + tagB('CL-9.3 LAF-168 LAF-169'), txTable(chosen, from, 'r' + sel + n, !one), false);
   } else if (s.tab === 'reasons') {
     const RC = [['not_activated', 41], ['below_min_spend', 22], ['terminal_mismatch', 14], ['outside_dates', 9], ['cap_customer', 7], ['budget_used', 4], ['card_bin_not_selected', 3]].map(([k, n]) => [REASONS[k][0], n, k]);
     b += card('Why Purchases Did Not Earn', `${scope}. Each purchase that did not qualify has one reason code.`, tagP('CL-10.11 CL-10.10'), `<div class="flex flex-col gap-3">${RC.map((x) => `<div class="grid items-center gap-3" style="grid-template-columns:minmax(10rem,15rem) minmax(0,1fr) 6rem"><span class="text-sm">${reasonText(x[2])}</span>${bar(x[1] / 45 * 100)}<span class="text-right text-sm font-semibold text-grey-900">${x[1]}%</span></div>`).join('')}</div>`);
@@ -1187,6 +1262,7 @@ document.addEventListener('click', (e) => {
   if (x === 'aanby') { S.aan.by = v; S.aan.sort = ''; S.aan.page = 1; }
   if (x === 'aansort') { const cur = (S.aan.sort || aanView().def).split(':'); S.aan.sort = v + ':' + (cur[0] === v && cur[1] === 'desc' ? 'asc' : 'desc'); S.aan.page = 1; }
   if (x === 'aanpg') S.aan.page = +v;
+  if (x === 'txpg') { const [k, pg] = v.split(':'); (S.txpg = S.txpg || {})[k] = +pg; rerender(); return; }
   if (x === 'aanclear') Object.assign(S.aan, { range: '90d', camp: '', net: '', how: '', st: '', page: 1 });
   if (x === 'aanexp') return aanCsv();
   if (x === 'choose') setPath(t.dataset.k, v);
