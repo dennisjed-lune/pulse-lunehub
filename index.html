@@ -2184,7 +2184,7 @@ document.addEventListener('submit', (e) => {
   rerender();
   if (f.dataset.form === 'mem') { const el = document.getElementById('memQ'); if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (er) { /* not a text input */ } } }
 }, true);
-window.__LH_EXT = { S, affFiltered, rcFiltered, rerender, SW };
+window.__LH_EXT = { S, affFiltered, rcFiltered, rerender, SW, RC_ACTIVE, RC_CATS, RC_MKTS };
 })();
 </script>
 <script>/* LuneHub bank portal, Pulse menu only: offline demo rebuild of lunehub.dev.lunedata.io
@@ -3063,7 +3063,8 @@ render();
     .observe(document.documentElement, { childList: true, subtree: true });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', clean); else clean();
 })();
-</script><script id="pulse-store">
+</script>
+<script id="pulse-store">
 /* Pulse demo store client (Dec 2026). One data set for Pulse Admin, LuneHub and the wallet demo.
    Reads the whole state from Supabase with one call, then checks one version number every few seconds.
    Every change goes through fixed moves (pulse_move, pulse_toggle, pulse_new_request, pulse_reset).
@@ -3090,7 +3091,25 @@ render();
     s.partners.forEach(function (p) { s.partnerById[p.id] = p; });
     s.offers.forEach(function (o) { s.offerById[o.id] = o; o.brand = s.brandById[o.brand_id] || { name: o.brand_id }; o.partner = s.partnerById[o.partner_id] || null; });
     s.offer_banks.forEach(function (b) { (s.banksByOffer[b.offer_id] = s.banksByOffer[b.offer_id] || []).push(b); });
+    byDate(s);
     return s;
+  }
+  /* A CLO offer goes live on its start date once a bank has accepted it, and ends after its end date.
+     The database keeps the accepted state. Every app reads the same dates, so all three show the same status. */
+  function byDate(s) {
+    var today = s.today || new Date().toISOString().slice(0, 10);
+    s.offers.forEach(function (o) {
+      if (o.kind !== 'clo') return;
+      var rows = s.banksByOffer[o.id] || [], ended = !!o.end_date && o.end_date < today, started = !!o.start_date && o.start_date <= today;
+      rows.forEach(function (b) {
+        if ((b.status === 'accepted' || b.status === 'live') && ended) b.status = 'ended';
+        else if (b.status === 'accepted' && started) b.status = 'live';
+      });
+      var run = rows.some(function (b) { return b.status === 'live'; }), wait = rows.some(function (b) { return b.status === 'accepted'; });
+      if ((o.status === 'Offer scheduled' || o.status === 'Offer live') && rows.length) {
+        o.status = run ? 'Offer live' : wait ? 'Offer scheduled' : rows.some(function (b) { return b.status === 'ended'; }) ? 'Offer completed' : o.status;
+      }
+    });
   }
   function set(s, from) {
     state = index(s); version = s.version;
@@ -3130,6 +3149,15 @@ render();
         return o.enabled;
       });
     },
+    /* One catalogue item for each redemption offer. Pulse Admin and LuneHub show the same items. */
+    catalogueItem: function (o) {
+      var ygg = o.partner_id === 'ygg', vals = (o.meta && o.meta.values) || [100], p = o.partner || {};
+      return { id: o.id, supId: o.partner_id, supName: p.name || (ygg ? 'YouGotaGift' : 'Cosmo Points'),
+        sku: (ygg ? 'YGG-' : 'CP-') + o.brand_id.toUpperCase().slice(0, 4) + '-AE',
+        name: ygg ? o.brand.name + ' gift card' : o.brand.name + ' miles and stays',
+        cat: ygg ? 'Gift cards' : (o.meta && o.meta.category === 'Hotels' ? 'Hotels' : 'Airlines'),
+        mkt: 'UAE', cur: 'AED', val: vals[0], pts: vals[0] * 100, av: 'Available', from: (state && state.today) || o.start_date, to: '2027-12-31' };
+    },
     daysFrom: function (iso) { var t = new Date(state && state.today || Date.now()); t.setHours(0, 0, 0, 0); return Math.round((new Date(iso + 'T00:00:00') - t) / 864e5); }
   };
 
@@ -3143,7 +3171,8 @@ render();
 /* LuneHub (Nova Bank) <- Pulse demo store.
    Campaign Manager: the CLO offers Lune sent to Nova Bank. Accept and reject go to the store.
    Affiliate Manager: the affiliate and promo-code offers, with an on/off switch per network.
-   Redemption Catalogue: the redemption items, with an on/off switch per supplier.
+   Redemption Catalogue: the items of the supplier catalogues Lune turned on in Pulse Admin. The bank includes
+   or excludes each item. It has no supplier switch of its own (Pulse Admin sets the catalogues).
    Every switch goes to the store, so the wallet demo shows the same offers. */
 (function () {
   var PS = window.PulseStore;
@@ -3222,13 +3251,20 @@ render();
     });
     S.aff.length = 0; aff.forEach(function (a) { S.aff.push(a); });
     var rk = 0;
-    var items = s.offers.filter(function (o) { return o.kind === 'redemption'; }).map(function (o) {
-      var ygg = o.partner_id === 'ygg', vals = (o.meta && o.meta.values) || [100], on = !!o.enabled && netOn(s, o.partner_id);
-      return { id: o.id, sup: ygg ? 'YouGotaGift' : 'Cosmo Points', sku: (ygg ? 'YGG-' : 'CP-') + o.brand_id.toUpperCase().slice(0, 4) + '-AE',
-        name: ygg ? o.brand.name + ' gift card' : o.brand.name + ' miles and stays', cat: ygg ? 'Gift cards' : (o.meta.category === 'Hotels' ? 'Hotels' : 'Airlines'),
-        mkt: 'UAE', cur: 'AED', val: vals[0], pts: vals[0] * 100, av: 'Available', from: s.today, to: '2027-12-31', on: on, own: !!o.enabled, rk: on ? ++rk : 0 };
+    var items = s.offers.filter(function (o) { return o.kind === 'redemption' && netOn(s, o.partner_id); }).map(function (o) {
+      var it = PS.catalogueItem(o), on = !!o.enabled && netOn(s, o.partner_id);
+      it.sup = it.supName; it.on = on; it.own = !!o.enabled; it.rk = on ? ++rk : 0;
+      return it;
     });
     if (S.rcItems) { S.rcItems.length = 0; items.forEach(function (x) { S.rcItems.push(x); }); }
+    var X = window.__LH_EXT;   // supplier card and filters follow the store items
+    if (X.RC_ACTIVE) {
+      var act = [['ygg', 'YouGotaGift', 'Gift cards', '21 Aug 2026'], ['cosmo', 'Cosmo Points', 'Airlines and hotels', '04 Sep 2026']]
+        .filter(function (x) { return netOn(s, x[0]); }).map(function (x) { return { sup: x[1], cat: x[2], mkts: 'UAE', since: x[3] }; });
+      X.RC_ACTIVE.length = 0; act.forEach(function (x) { X.RC_ACTIVE.push(x); });
+    }
+    if (X.RC_CATS) { X.RC_CATS.length = 0; ['Airlines', 'Gift cards', 'Hotels'].forEach(function (x) { X.RC_CATS.push(x); }); }
+    if (X.RC_MKTS) { var uaeM = X.RC_MKTS.filter(function (m) { return m[0] === 'UAE'; }); X.RC_MKTS.length = 0; uaeM.forEach(function (m) { X.RC_MKTS.push(m); }); }   // the store is UAE only
   }
 
   function fail(e) { window.__TOAST && window.__TOAST('error', 'Not saved to the shared data: ' + e.message); }
@@ -3272,10 +3308,10 @@ render();
     }
   }, true);
 
-  /* Network and supplier switches above the tables */
+  /* Network switches above the Affiliate Manager table */
   function netBar() {
     var p = page(), s = PS.state;
-    if (!s || (p !== '/pulse/affiliate-manager' && p !== '/pulse/redemption-catalogue')) return;
+    if (!s || p !== '/pulse/affiliate-manager') return;
     var main = document.querySelector('#app main'); if (!main || main.querySelector('#ps-nets')) return;
     var ids = p === '/pulse/affiliate-manager' ? ['admitad', 'takeads'] : ['ygg', 'cosmo'];
     var label = p === '/pulse/affiliate-manager' ? 'Affiliate networks' : 'Suppliers';
