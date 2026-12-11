@@ -2184,6 +2184,7 @@ document.addEventListener('submit', (e) => {
   rerender();
   if (f.dataset.form === 'mem') { const el = document.getElementById('memQ'); if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (er) { /* not a text input */ } } }
 }, true);
+window.__LH_EXT = { S, affFiltered, rcFiltered, rerender, SW };
 })();
 </script>
 <script>/* LuneHub bank portal, Pulse menu only: offline demo rebuild of lunehub.dev.lunedata.io
@@ -3062,5 +3063,242 @@ render();
     .observe(document.documentElement, { childList: true, subtree: true });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', clean); else clean();
 })();
-</script></body>
+</script><script id="pulse-store">
+/* Pulse demo store client (Dec 2026). One data set for Pulse Admin, LuneHub and the wallet demo.
+   Reads the whole state from Supabase with one call, then checks one version number every few seconds.
+   Every change goes through fixed moves (pulse_move, pulse_toggle, pulse_new_request, pulse_reset).
+   Add ?offline to the page URL to use only the app's built-in data. */
+(function () {
+  if (window.PulseStore) return;
+  var CFG = { url: 'https://ycdtuebjuczbgizlergv.supabase.co', key: 'sb_publishable_KQA7qbKUN36lmrsEUK0LDA_aRauCKsX' };
+  var CACHE = 'pulse-store-cache-v1', POLL = 3000;
+  var off = /[?&]offline(=|&|$)/.test(location.search);
+  var subs = [], state = null, version = 0, busy = false;
+
+  function rpc(name, body) {
+    return fetch(CFG.url + '/rest/v1/rpc/' + name, {
+      method: 'POST', cache: 'no-store',
+      headers: { apikey: CFG.key, Authorization: 'Bearer ' + CFG.key, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {})
+    }).then(function (r) {
+      return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.message || ('HTTP ' + r.status)); return j; });
+    });
+  }
+  function index(s) {
+    s.brandById = {}; s.partnerById = {}; s.offerById = {}; s.banksByOffer = {};
+    s.brands.forEach(function (b) { s.brandById[b.id] = b; });
+    s.partners.forEach(function (p) { s.partnerById[p.id] = p; });
+    s.offers.forEach(function (o) { s.offerById[o.id] = o; o.brand = s.brandById[o.brand_id] || { name: o.brand_id }; o.partner = s.partnerById[o.partner_id] || null; });
+    s.offer_banks.forEach(function (b) { (s.banksByOffer[b.offer_id] = s.banksByOffer[b.offer_id] || []).push(b); });
+    return s;
+  }
+  function set(s, from) {
+    state = index(s); version = s.version;
+    try { if (from !== 'cache') localStorage.setItem(CACHE, JSON.stringify(s)); } catch (e) {}
+    subs.forEach(function (fn) { try { fn(state, from); } catch (e) { console.error('[PulseStore] subscriber', e); } });
+  }
+  function load() { return rpc('pulse_state').then(function (s) { set(s, 'live'); return state; }); }
+  function poll() {
+    if (busy || document.hidden) return;
+    busy = true;
+    rpc('pulse_version').then(function (v) { if (v !== version) return load(); })
+      .catch(function () {}).then(function () { busy = false; });
+  }
+  function after(p) { return p.then(function (r) { return load().then(function () { return r; }); }); }
+
+  var S = window.PulseStore = {
+    config: CFG, offline: off,
+    get state() { return state; },
+    /* fn(state, 'cache'|'live') runs now if data is there, and after every change */
+    subscribe: function (fn) { subs.push(fn); if (state) fn(state, 'cache'); return function () { subs = subs.filter(function (x) { return x !== fn; }); }; },
+    refresh: load,
+    move: function (offerId, action, args) { return after(rpc('pulse_move', { p_offer: offerId, p_action: action, p_args: args || {} })); },
+    toggle: function (what, id, on) { return after(rpc('pulse_toggle', { p_what: what, p_id: id, p_on: !!on })); },
+    newRequest: function (p) { return after(rpc('pulse_new_request', { p: p })); },
+    reset: function () { return rpc('pulse_reset').then(function (s) { set(s, 'live'); return state; }); },
+    /* helpers */
+    logo: function (domain, size) { return 'https://img.logo.dev/' + domain + '?token=pk_PCfI5A2ISc2tZmQNIql7Ww&size=' + (size || 128) + '&format=png&retina=true'; },
+    bankRow: function (offer, bank) { return ((state && state.banksByOffer[offer.id || offer]) || []).filter(function (b) { return b.bank === (bank || 'Nova Bank'); })[0] || null; },
+    partnerOn: function (o) { return !o.partner || o.partner.enabled !== false; },
+    /* What a Nova Bank customer sees in the wallet: CLO offers Nova accepted or runs, and affiliate,
+       promo and redemption items that are on, all with their partner on. */
+    walletOffers: function (bank) {
+      if (!state) return [];
+      return state.offers.filter(function (o) {
+        if (!S.partnerOn(o)) return false;
+        if (o.kind === 'clo') { var r = S.bankRow(o, bank); return !!r && (r.status === 'accepted' || r.status === 'live'); }
+        return o.enabled;
+      });
+    },
+    daysFrom: function (iso) { var t = new Date(state && state.today || Date.now()); t.setHours(0, 0, 0, 0); return Math.round((new Date(iso + 'T00:00:00') - t) / 864e5); }
+  };
+
+  if (off) return;
+  try { var c = JSON.parse(localStorage.getItem(CACHE) || 'null'); if (c && c.offers) set(c, 'cache'); } catch (e) {}
+  S.ready = load().catch(function (e) { console.warn('[PulseStore] using cached or built-in data:', e.message); return state; });
+  setInterval(poll, POLL);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
+})();
+
+/* LuneHub (Nova Bank) <- Pulse demo store.
+   Campaign Manager: the CLO offers Lune sent to Nova Bank. Accept and reject go to the store.
+   Affiliate Manager: the affiliate and promo-code offers, with an on/off switch per network.
+   Redemption Catalogue: the redemption items, with an on/off switch per supplier.
+   Every switch goes to the store, so the wallet demo shows the same offers. */
+(function () {
+  var PS = window.PulseStore;
+  if (!PS || !window.__PULSE_DB) return;
+  var NOVA = 'Nova Bank';
+  var HUB_ST = { in_review: 'pending_review', accepted: 'accepted', live: 'live', ended: 'completed', rejected: 'rejected' };
+  var db = function () { return window.__PULSE_DB(); };
+  var iso = function (d, hh) { var x = new Date(d + 'T00:00:00'); x.setHours(hh || 9, 0, 0, 0); return x.toISOString(); };
+  var X = window.__LH_EXT || null, hasExt = !!(X && X.S && X.S.aff);
+  var S = X ? X.S : {}, affFiltered = X ? X.affFiltered : null, rcFiltered = X ? X.rcFiltered : null, SW = X ? X.SW : null;
+  var rerender = X ? X.rerender : null;
+  var syncing = false, known = {};
+
+  /* ---------- Campaign Manager */
+  var cardIdsOf = function (progs) {
+    var cards = db().cards || [], ids = [];
+    (progs || []).forEach(function (p) {
+      cards.forEach(function (c) { if (p.indexOf(c.name) >= 0 && ids.indexOf(c.id) < 0) ids.push(c.id); });
+      if (/Nova (Everyday )?Debit/.test(p)) cards.forEach(function (c) { if (/Debit/.test(c.name) && !c.archived && ids.indexOf(c.id) < 0) ids.push(c.id); });
+    });
+    return ids;
+  };
+  var toCamp = function (s, o, r) {
+    var h = (o.meta && o.meta.hub) || {}, b = o.brand;
+    return {
+      id: +o.id.replace(/\D/g, ''), sid: o.id, brand: b.name, logo: PS.logo(b.domain), cover: h.cover || 'nb-amazon',
+      name: o.title.split(' · ').slice(1).join(' · ') || o.title, category: b.category, ref: h.ref || undefined,
+      desc: o.desc || '', cashback: +o.reward_pct || 0, budget: +o.budget || 0, cap: +o.cap || 0,
+      start: iso(o.start_date), end: iso(o.end_date), refund: o.refund_days || 30, audience: h.audience || 25000,
+      status: HUB_ST[r.status], dispatched: r.sent_at, selected: r.status === 'in_review' ? [1, 2, 3, 4, 5, 6] : cardIdsOf(r.programmes),
+      decidedBy: r.decided_by || null, decidedAt: r.decided_at || null, reasons: r.reasons || [], note: r.reason || '',
+      activations: h.activations || 0, views: h.views || 0, dAct: h.dAct || 0, dViews: h.dViews || 0, mids: o.mids || []
+    };
+  };
+  function applyCampaigns(s) {
+    var list = [];
+    s.offers.forEach(function (o) { if (o.kind !== 'clo') return; var r = PS.bankRow(o, NOVA); if (r) list.push(toCamp(s, o, r)); });
+    var d = db(); d.campaigns.length = 0; list.forEach(function (c) { d.campaigns.push(c); });
+    known = {}; list.forEach(function (c) { known[c.id] = { sid: c.sid, status: c.status }; });
+    syncing = true; try { localStorage.setItem('lunehubBankDemo', JSON.stringify(d)); } catch (e) {} syncing = false;
+  }
+  /* LuneHub saves its whole data set after accept, reject and reset. Compare it with the store and send the moves. */
+  var setItem = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (k, v) {
+    setItem.apply(this, arguments);
+    if (syncing || k !== 'lunehubBankDemo' || !PS.state) return;
+    var d = db();
+    if (d.campaigns.some(function (c) { return !known[c.id]; })) {   // LuneHub's own reset brought back its built-in campaigns
+      PS.reset().then(function () { window.__TOAST && window.__TOAST('success', 'Shared demo data reset'); }).catch(fail);
+      return;
+    }
+    d.campaigns.forEach(function (c) {
+      var k0 = known[c.id]; if (!k0 || k0.status === c.status) return;
+      if (k0.status === 'pending_review' && c.status === 'accepted') {
+        var cards = d.cards || [];
+        PS.move(k0.sid, 'accept', { bank: NOVA, by: c.decidedBy || 'Nova Bank', programmes: (c.selected || []).map(function (id) { var x = cards.filter(function (y) { return y.id === id; })[0]; return x ? 'BIN: ' + x.name : ''; }).filter(Boolean) }).catch(fail);
+      } else if (k0.status === 'pending_review' && c.status === 'rejected') {
+        PS.move(k0.sid, 'decline', { bank: NOVA, by: c.decidedBy || 'Nova Bank', reasons: c.reasons || [], note: c.note || '' }).catch(fail);
+      }
+      k0.status = c.status;
+    });
+  };
+
+  /* ---------- Affiliate Manager and Redemption Catalogue (ext.js state) */
+  var NET = { admitad: 'Admitad', takeads: 'TakeAds' };
+  var netOn = function (s, id) { var p = s.partnerById[id]; return !p || p.enabled !== false; };
+  function applyExt(s) {
+    if (!hasExt) return;
+    var t0 = new Date(s.today + 'T00:00:00').getTime();
+    var aff = s.offers.filter(function (o) { return o.kind === 'affiliate' || o.kind === 'promo'; }).map(function (o, i) {
+      var code = o.kind === 'promo';
+      return { id: o.id, m: o.brand.name, d: o.brand.domain, name: o.title, cat: o.brand.category, net: NET[o.partner_id] || o.partner_id,
+        how: code ? 'code' : 'link', pct: +o.reward_pct, prog: (o.meta && o.meta.prog) || 'Nova Rewards',
+        on: !!o.enabled && netOn(s, o.partner_id), own: !!o.enabled, ts: t0 - (3 + i * 2) * 864e5,
+        reward: code ? (+o.reward_pct) + '% off with code' : (+o.reward_pct) + '% cashback' };
+    });
+    S.aff.length = 0; aff.forEach(function (a) { S.aff.push(a); });
+    var rk = 0;
+    var items = s.offers.filter(function (o) { return o.kind === 'redemption'; }).map(function (o) {
+      var ygg = o.partner_id === 'ygg', vals = (o.meta && o.meta.values) || [100], on = !!o.enabled && netOn(s, o.partner_id);
+      return { id: o.id, sup: ygg ? 'YouGotaGift' : 'Cosmo Points', sku: (ygg ? 'YGG-' : 'CP-') + o.brand_id.toUpperCase().slice(0, 4) + '-AE',
+        name: ygg ? o.brand.name + ' gift card' : o.brand.name + ' miles and stays', cat: ygg ? 'Gift cards' : (o.meta.category === 'Hotels' ? 'Hotels' : 'Airlines'),
+        mkt: 'UAE', cur: 'AED', val: vals[0], pts: vals[0] * 100, av: 'Available', from: s.today, to: '2027-12-31', on: on, own: !!o.enabled, rk: on ? ++rk : 0 };
+    });
+    if (S.rcItems) { S.rcItems.length = 0; items.forEach(function (x) { S.rcItems.push(x); }); }
+  }
+
+  function fail(e) { window.__TOAST && window.__TOAST('error', 'Not saved to the shared data: ' + e.message); }
+  var page = function () { return (location.hash.replace(/^#/, '') || '').split('?')[0]; };
+  function redraw() {
+    var a = document.activeElement, tag = a && a.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (document.querySelector('[role="dialog"]')) return;   // keep an open dialog on screen
+    if (typeof rerender === 'function') rerender(); else window.__PULSE_RENDER();
+  }
+
+  /* Switch clicks run here first. The page's own handler then flips the switch on screen at once. */
+  window.addEventListener('click', function (ev) {
+    var t = ev.target.closest && ev.target.closest('[data-x],[data-psnet]');
+    if (!t || !PS.state) return;
+    var x = t.dataset.x, v = t.dataset.v;
+    if (t.dataset.psnet) {
+      ev.stopPropagation(); ev.preventDefault();
+      var p = PS.state.partnerById[t.dataset.psnet], on = !(p && p.enabled !== false);
+      PS.toggle('partner', t.dataset.psnet, on).then(function () {
+        window.__TOAST && window.__TOAST('success', p.name + ' is ' + (on ? 'on. Its offers show in your app again.' : 'off. Customers no longer see its offers.'));
+      }).catch(fail);
+      return;
+    }
+    if (x === 'affsw' || x === 'rcsw') {
+      var a = (x === 'affsw' ? S.aff : S.rcItems).filter(function (y) { return y.id === v; })[0];
+      if (!a) return;
+      var o = PS.state.offerById[a.id], net = o && o.partner;
+      if (net && net.enabled === false) {
+        ev.stopPropagation(); ev.preventDefault();
+        window.__TOAST && window.__TOAST('error', net.name + ' is off. Turn the ' + (x === 'affsw' ? 'network' : 'supplier') + ' on first.');
+        return;
+      }
+      PS.toggle('offer', a.id, !a.on).catch(fail);
+    }
+    if (x === 'affbulkok' || x === 'rcbulkok') {
+      var want = x === 'affbulkok' ? S.affq.ask === 'on' : S.rcq.ask === 'in';
+      var set = x === 'affbulkok' ? affFiltered() : rcFiltered();
+      set.filter(function (it) { return !!it.on !== want && netOn(PS.state, (PS.state.offerById[it.id] || {}).partner_id); })
+        .reduce(function (p, it) { return p.then(function () { return PS.toggle('offer', it.id, want); }); }, Promise.resolve()).catch(fail);
+    }
+  }, true);
+
+  /* Network and supplier switches above the tables */
+  function netBar() {
+    var p = page(), s = PS.state;
+    if (!s || (p !== '/pulse/affiliate-manager' && p !== '/pulse/redemption-catalogue')) return;
+    var main = document.querySelector('#app main'); if (!main || main.querySelector('#ps-nets')) return;
+    var ids = p === '/pulse/affiliate-manager' ? ['admitad', 'takeads'] : ['ygg', 'cosmo'];
+    var label = p === '/pulse/affiliate-manager' ? 'Affiliate networks' : 'Suppliers';
+    var html = ids.map(function (id) {
+      var n = s.partnerById[id]; if (!n) return '';
+      var on = n.enabled !== false, cnt = s.offers.filter(function (o) { return o.partner_id === id; }).length;
+      return '<div class="flex items-center gap-3 rounded-lg border border-grey-20 bg-white px-4 py-3">' +
+        '<div class="flex min-w-0 flex-1 flex-col"><span class="text-primary-500 text-sm font-semibold">' + n.name + '<\/span><span class="text-xs font-medium text-grey-400">' + cnt + (p === '/pulse/affiliate-manager' ? ' campaigns' : ' items') + '<\/span><\/div>' +
+        '<span class="text-xs font-semibold ' + (on ? 'text-primary-500' : 'text-grey-100') + '">' + (on ? 'On' : 'Off') + '<\/span>' +
+        SW(on, 'data-psnet="' + id + '" aria-label="' + n.name + '"') + '<\/div>';
+    }).join('');
+    var box = document.createElement('section');
+    box.id = 'ps-nets';
+    box.className = 'flex flex-col gap-3';
+    box.innerHTML = '<span class="text-primary-500 text-xs leading-4.5 font-bold tracking-tight uppercase">' + label + '<\/span><div class="grid grid-cols-1 gap-3 sm:grid-cols-2">' + html + '<\/div>';
+    var head = main.firstElementChild && main.firstElementChild.firstElementChild;
+    if (head && head.parentNode) head.parentNode.insertBefore(box, head.nextSibling); else main.prepend(box);
+  }
+  new MutationObserver(function () { netBar(); }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
+
+  PS.subscribe(function (s) { applyCampaigns(s); applyExt(s); redraw(); netBar(); });
+})();
+
+</script>
+</body>
 </html>
