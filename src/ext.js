@@ -1085,7 +1085,55 @@ const redemptionPage = () => {
     controls + rules + bulk + ask + (total ? table(['Item', 'Supplier', 'Category', 'Market', 'Points price', 'Money value', 'Availability', 'Included', 'Rank'], body, [4, 5, 8]) : empty) + foot, false);
   return `<div class="flex flex-col gap-6 pb-8">${pageHead('Redemption Catalogue', `${nf(incAll)} of ${nf(S.rcItems.length)} items are included in ${esc(pg.name)}.`, legend())}${pick}${rcContext()}${panel}</div>`;
 };
-window.EXT = { canAccept, campTx, rulesTab, P, tagP, tagB, progPicker, progCards, progsCovered, acceptHint, progList, CARD_PROGS };
+/* ---------- Scheduled CLO offers: the bank changes the start date, or takes the offer live now (Dennis, 11 Dec 2026).
+   Only for an offer the bank accepted that is not live yet. The start date is the bank's own (the shared store keeps one per bank). ---------- */
+const SD = { id: 0, date: '', err: '' };
+const ymdOf = (v) => { const d = new Date(v); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const todayYmd = () => ymdOf(Date.now());
+const longD = (v) => new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+const campOf = (id) => DB().campaigns.find((c) => c.id === +id);
+const startActions = (c) => (c.status !== 'accepted' ? '' : `<div class="flex shrink-0 items-center gap-3"><button type="button" data-x="cmstart" data-v="${c.id}" class="${BTN_OUT}">${ic('ph:calendar-check', 'size-4')} Change Start Date</button><button type="button" data-x="cmlive" data-v="${c.id}" class="${BTN_PRI}">${ic('ph:pulse', 'size-4')} Go Live Now</button></div>`);
+const DLG_H = 'text-secondary-300 text-2xl leading-[1.2] font-semibold', DLG_P = 'text-sm leading-6 text-grey-200';
+const SD_LBL = 'text-secondary-300 mb-2 flex w-full items-center gap-0 text-base leading-none font-medium uppercase';
+const SD_FIELD = 'border-grey-40 text-primary-500 min-h-13.5 w-full rounded-lg border border-solid px-4 text-base font-semibold outline-hidden bg-white';
+const sdRecap = (rows) => `<div class="bg-grey-10 border-grey-20 flex w-full flex-col rounded-lg border">${rows.map((x, i) => `<div class="flex items-center justify-between gap-4 px-4 py-3 ${i < rows.length - 1 ? 'border-grey-20 border-b' : ''}"><span class="text-sm font-medium text-grey-400">${x[0]}</span><span class="text-primary-500 text-right text-sm font-semibold">${x[1]}</span></div>`).join('')}</div>`;
+const sdDialog = (html) => {
+  document.querySelectorAll('.x-overlay').forEach((o) => o.remove());
+  const o = document.createElement('div');
+  o.className = 'x-overlay';
+  o.innerHTML = `<div class="x-dialog h-dlg relative flex w-160 max-w-[95vw] flex-col gap-6 rounded-xl border p-6" role="dialog" aria-modal="true">${html}<button type="button" data-act="close-dlg" class="bg-primary-10 text-primary-500 absolute top-4 right-4 flex size-8 items-center justify-center rounded-full hover:opacity-80">${ic('ph:x', 'size-5')}<span class="sr-only">Close</span></button></div>`;
+  o.addEventListener('mousedown', (e) => { if (e.target === o) o.remove(); });
+  document.body.appendChild(o);
+  return o;
+};
+const sdHead = (t, p) => `<div class="flex flex-col gap-2 pr-10"><h2 class="${DLG_H}">${t}</h2>${p ? `<p class="${DLG_P}">${p}</p>` : ''}</div>`;
+const sdFoot = (btns) => `<div class="flex w-full flex-col gap-3 md:flex-row md:gap-5">${btns}</div>`;
+const startForm = (c) => `${sdHead('Change the start date?', `<span class="font-semibold text-grey-900">${esc(c.brand)} · ${esc(c.name)}</span> goes live on the new date at 09:00 GST. Pick today to go live now.`)}
+  <div><label for="sd-date" class="${SD_LBL}">Start date</label><input id="sd-date" type="date" class="${SD_FIELD}" value="${SD.date}" min="${todayYmd()}" max="${ymdOf(c.end)}" aria-invalid="${!!SD.err}">${SD.err ? `<p class="text-destructive pt-2 text-xs" role="alert">${esc(SD.err)}</p>` : ''}</div>
+  ${sdRecap([['Current start', longD(c.start)], ['Ends', longD(c.end)]])}
+  ${sdFoot(`<button type="button" data-act="close-dlg" class="${BTN_OUT}">Cancel</button><button type="button" data-x="cmstartok" data-v="${c.id}" class="${BTN_PRI}">Save Start Date</button>`)}`;
+const openStart = (c) => { Object.assign(SD, { id: c.id, date: ymdOf(c.start), err: '' }); sdDialog(startForm(c)); };
+const openLive = (c) => sdDialog(`${sdHead('Go live now?', `Customers with the selected cards see <span class="font-semibold text-grey-900">${esc(c.brand)} · ${esc(c.name)}</span> in the app from now.`)}
+  ${sdRecap([['Planned start', longD(c.start)], ['Goes live', 'Today · now'], ['Ends', longD(c.end)], ['Cashback', `${c.cashback}%`]])}
+  ${sdFoot(`<button type="button" data-act="close-dlg" class="${BTN_OUT}">Cancel</button><button type="button" data-x="cmliveok" data-v="${c.id}" class="${BTN_PRI}">Go Live Now</button>`)}`);
+const saveCamps = (c) => {
+  c.startBy = (DB().user || {}).name || 'Nova Bank';
+  try { localStorage.setItem('lunehubBankDemo', JSON.stringify(DB())); } catch (e) { /* private mode */ }
+  document.querySelectorAll('.x-overlay').forEach((o) => o.remove());
+  rerender();
+};
+const goLive = (c) => { c.status = 'live'; c.start = new Date().toISOString(); saveCamps(c); toast('Campaign is live. Customers see it in the app now.'); };
+const saveStart = (c) => {
+  const v = (document.getElementById('sd-date') || {}).value || '';
+  SD.date = v;
+  SD.err = !v ? 'Pick a start date.' : v < todayYmd() ? 'Pick today or a later date.' : v > ymdOf(c.end) ? `Pick a date on or before the end date, ${longD(c.end)}.` : v === ymdOf(c.start) ? 'This is the current start date. Pick another date.' : '';
+  if (SD.err) { const d = document.querySelector('.x-overlay .x-dialog'); if (d) { const close = d.lastElementChild.outerHTML; d.innerHTML = startForm(c) + close; } return; }
+  if (v === todayYmd()) return goLive(c);
+  c.start = new Date(`${v}T09:00:00`).toISOString(); saveCamps(c);
+  toast(`Start date changed. The campaign goes live on ${longD(c.start)}.`);
+};
+
+window.EXT = { canAccept, campTx, rulesTab, P, tagP, tagB, progPicker, progCards, progsCovered, acceptHint, progList, CARD_PROGS, startActions };
 
 /* ---------- Events (namespaced data-x so they never clash with the Pulse app) ---------- */
 const toast = (m) => { if (window.__TOAST) window.__TOAST('success', m); };
@@ -1098,6 +1146,10 @@ document.addEventListener('click', (e) => {
   if (x === 'in' || x === 'set') return;
   e.preventDefault(); e.stopPropagation();
   if (x === 'toast') return toast(v);
+  if (x === 'cmstart' || x === 'cmlive' || x === 'cmstartok' || x === 'cmliveok') {
+    const c = campOf(v); if (!c || c.status !== 'accepted') return;
+    return x === 'cmstart' ? openStart(c) : x === 'cmlive' ? openLive(c) : x === 'cmstartok' ? saveStart(c) : goLive(c);
+  }
   if (x === 'stab') { S.settle.tab = v; S.settle.entry = null; }
   if (x === 'sfilter') S.settle.filter = v;
   if (x === 'entry') S.settle.entry = v || null;

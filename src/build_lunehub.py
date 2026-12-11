@@ -140,6 +140,9 @@ for old, new in po_patches:
 ids = sorted(k for k in used_ids(ext + ''.join(n for _, n in orig_patches + req_patches + po_patches)) if k in reqs)
 sub = {k: reqs[k] for k in ids}
 patch("<script>/* LuneHub bank portal, Pulse menu only", "<script>window.RFP_REQS=" + json.dumps(sub, ensure_ascii=False).replace('</', '<\\/') + ";</script><script>" + ext + "</script>\n<script>/* LuneHub bank portal, Pulse menu only")
+# 1b. Campaign details: a scheduled campaign gets Change Start Date and Go Live Now (ext.js startActions) (Dennis, 11 Dec 2026)
+patch("${window.EXT ? window.EXT.acceptHint(c, selectionOf(c).length) : ''}</div>` : ''}\n    </div>\n    ${statusBar(c)}",
+      "${window.EXT ? window.EXT.acceptHint(c, selectionOf(c).length) : ''}</div>` : (window.EXT && window.EXT.startActions ? window.EXT.startActions(c) : '')}\n    </div>\n    ${statusBar(c)}")
 # 4. RFP tooltips with only the rows this page names
 ids = sorted(k for k in used_ids(ext) if k in reqs)
 sub = {k: reqs[k] for k in ids}
