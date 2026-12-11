@@ -216,6 +216,7 @@ window.__BRANDS__ = [
   ['Google', 'Services', 'Online Services', 7372, 12, 'USD', 'USA', 'D:google.com', 5, 'GOOGLE *SERVICES'],
   ['ChatGPT', 'Services', 'Online Services', 7372, 20, 'USD', 'USA', 'D:openai.com', 3, 'OPENAI *CHATGPT'],
 ];
+/* pulse-store: offer brands */ window.__BRANDS__.push(...[["Carrefour", "Groceries", "Supermarket", 5411, 230, "AED", "ARE", "D:carrefour.com", 30, "CARREFOUR"], ["Denny's", "Dining", "Restaurants", 5812, 110, "AED", "ARE", "D:dennys.com", 3, "DENNYS"], ["Dunkin'", "Dining", "Coffeeshop", 5814, 26, "AED", "ARE", "D:dunkindonuts.com", 8, "DUNKIN"], ["Maestro Pizza", "Dining", "Restaurants", 5814, 58, "AED", "ARE", "D:maestropizza.com", 6, "MAESTRO PIZZA"], ["Papa John's", "Dining", "Restaurants", 5814, 62, "AED", "ARE", "D:papajohns.ae", 6, "PAPA JOHNS"], ["Vapiano", "Dining", "Restaurants", 5812, 95, "AED", "ARE", "D:vapiano.com", 3, "VAPIANO"], ["Ladurée", "Dining", "Coffeeshop", 5814, 120, "AED", "ARE", "D:laduree.com", 2, "LADUREE"], ["BinSina", "Wellness", "Pharmacy", 5912, 85, "AED", "ARE", "D:binsina.ae", 8, "BINSINA PHARMACY"], ["Faces", "Wellness", "Beauty", 5977, 240, "AED", "ARE", "D:faces.ae", 4, "FACES"], ["Holland & Barrett", "Wellness", "Health Store", 5499, 140, "AED", "ARE", "D:hollandandbarrett.com", 2.5, "HOLLAND AND BARRETT"], ["Al Jaber Optical", "Wellness", "Optician", 8043, 650, "AED", "ARE", "D:aljaberoptical.com", 1.5, "AL JABER OPTICAL"], ["Fairmont", "Travel", "Hotels", 7011, 1650, "AED", "ARE", "D:fairmont.com", 1, "FAIRMONT THE PALM"], ["Legoland", "Entertainment", "Theme Parks", 7996, 480, "AED", "ARE", "D:legoland.com", 0.8, "LEGOLAND DUBAI"], ["motiongate", "Entertainment", "Theme Parks", 7996, 420, "AED", "ARE", "D:motiongatedubai.com", 1, "MOTIONGATE DUBAI"], ["iFLY", "Entertainment", "Leisure", 7999, 320, "AED", "ARE", "D:iflyme.com", 0.6, "IFLY DUBAI"], ["Pet Corner", "Household", "Pet Shop", 5995, 180, "AED", "ARE", "D:petcornerdubai.com", 2.5, "PET CORNER"], ["Nespresso", "Shopping", "Online Shopping", 5499, 260, "AED", "ARE", "D:nespresso.com", 2, "NESPRESSO.COM"], ["Superdry", "Shopping", "Fashion", 5651, 380, "AED", "ARE", "D:superdry.com", 1.5, "SUPERDRY"], ["Reebok", "Shopping", "Sportswear", 5655, 320, "AED", "ARE", "D:reebok.com", 1.5, "REEBOK"], ["Oakley", "Shopping", "Eyewear", 5944, 690, "AED", "ARE", "D:oakley.com", 0.8, "OAKLEY"], ["Level Shoes", "Shopping", "Fashion", 5661, 1300, "AED", "ARE", "D:levelshoes.com", 1.2, "LEVEL SHOES"], ["Lacoste", "Shopping", "Fashion", 5651, 520, "AED", "ARE", "D:lacoste.com", 1.5, "LACOSTE"], ["Swarovski", "Shopping", "Jewellery", 5944, 750, "AED", "ARE", "D:swarovski.com", 0.8, "SWAROVSKI"], ["Karl Lagerfeld", "Shopping", "Fashion", 5651, 820, "AED", "ARE", "D:karl.com", 0.6, "KARL LAGERFELD"], ["Tory Burch", "Shopping", "Fashion", 5651, 1400, "AED", "ARE", "D:toryburch.com", 0.5, "TORY BURCH"]]);
 
 /* LuneHub demo dataset: 806,382 card transactions for the fictional "Nova Bank" (UAE).
    Built in the browser from a fixed seed, so every page and every reload shows the same numbers.
@@ -309,9 +310,10 @@ const DAY = 86400000;
 const T0 = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; })();
 const dayDate = (d) => new Date(T0.getTime() - (NDAYS - 1 - d) * DAY);            // d = 0..364, 364 = today
 const growth = (d) => 0.72 + 0.56 * (d / (NDAYS - 1));                             // the bank's card book grows through the year
-const wkf = (d) => [1.12, 0.94, 0.95, 0.97, 1.0, 1.1, 1.16][dayDate(d).getDay()];  // Sun..Sat
+const fxDate = (d) => new Date(Date.UTC(2026, 11, 11) - (NDAYS - 1 - d) * DAY);   // pulse-store: fixed calendar for the patterns
+const wkf = (d) => [1.12, 0.94, 0.95, 0.97, 1.0, 1.1, 1.16][fxDate(d).getUTCDay()];  // Sun..Sat
 const season = (b, d) => {
-  const m = dayDate(d).getMonth();
+  const m = fxDate(d).getUTCMonth();
   if (b.cat === catIdx.Travel) return [1.2, 0.85, 0.9, 1.05, 0.95, 1.25, 1.4, 1.35, 0.9, 0.95, 1.0, 1.35][m];
   if (b.cat === catIdx.Education) return [1.6, 0.6, 0.6, 1.4, 0.6, 0.6, 0.4, 1.2, 2.0, 0.8, 0.6, 0.6][m];
   if (b.cat === catIdx.Shopping) return [1.1, 1.0, 1.0, 1.15, 0.95, 0.95, 0.95, 0.95, 1.0, 1.0, 1.25, 1.3][m];
@@ -2603,7 +2605,7 @@ const CHECKBOX = (on) => `<span role="checkbox" aria-checked="${on}" class="flex
 const cardProducts = (c) => {
   const editable = c.status === 'pending_review';
   const sel = selectionOf(c);
-  const list = cardsOn(c);
+  const list = window.__PS_REACH ? window.__PS_REACH(c, cardsOn(c)) : cardsOn(c);
   const locked = ['accepted', 'live', 'completed'].includes(c.status);
   const header = `<div class="flex items-start justify-between gap-4 px-6 pt-5"><div class="flex flex-col gap-1"><h3 class="${CARD_H}" data-req="CL-3.12 CL-3.13 CL-1.3 OM-5.1">Card Products</h3>${editable ? '<p class="text-grey-60 text-[13px]">Choose the programme for this offer, then what it targets: card programmes, card products by BIN, or both.</p>' : ''}</div>
     ${editable ? `<button type="button" data-act="add-card" class="${BTN_PRI} h-9 px-4">${ic('ph:plus', 'size-4')} Add New Card</button>` : ''}
@@ -2625,7 +2627,7 @@ const cardProducts = (c) => {
   const chosen = list.filter((k) => sel.includes(k.id));
   const targeted = chosen.reduce((a, k) => a + k.holders, 0);
   const footer = list.length ? `<div class="flex flex-col gap-4">
-      <div class="border-grey-20 flex items-center justify-between gap-4 border-t px-6 pt-4"><p class="text-sm font-medium text-grey-600">Selected reach · ${chosen.length} <span class="text-grey-200">of ${list.length} cards</span></p>${window.EXT.P() ? `<div class="flex items-baseline gap-2">${window.EXT.tagP('CL-10.18')}<p class="text-2xl font-semibold text-grey-900">${nf(targeted)}</p><p class="text-sm font-medium text-grey-100">Targeted cardholders</p></div>` : ''}</div>
+      <div class="border-grey-20 flex items-center justify-between gap-4 border-t px-6 pt-4"><p class="text-sm font-medium text-grey-600">Selected reach · ${chosen.length} <span class="text-grey-200">of ${list.length} cards</span></p>${window.EXT.P() ? `<div class="flex items-baseline gap-2">${window.EXT.tagP('CL-10.18')}<p class="text-2xl font-semibold text-grey-900">${nf(targeted)}</p><p class="text-sm font-medium text-grey-100">Targeted cardholders</p></div>` : ''}${window.__PS_AUD ? window.__PS_AUD(c, chosen) : ''}</div>
     </div>` : '';
   return `<div class="${CARD} flex flex-col gap-4 pb-5" id="card-products">${header}${window.EXT ? window.EXT.progPicker(c, sel, list, editable) : ''}${body}${footer}</div>`;
 };
@@ -3074,7 +3076,7 @@ render();
   var CFG = { url: 'https://ycdtuebjuczbgizlergv.supabase.co', key: 'sb_publishable_KQA7qbKUN36lmrsEUK0LDA_aRauCKsX' };
   var CACHE = 'pulse-store-cache-v1', POLL = 3000;
   var off = /[?&]offline(=|&|$)/.test(location.search);
-  var subs = [], state = null, version = 0, busy = false;
+  var subs = [], state = null, version = 0, busy = false, hubP = null;
 
   function rpc(name, body) {
     return fetch(CFG.url + '/rest/v1/rpc/' + name, {
@@ -3135,6 +3137,23 @@ render();
     toggle: function (what, id, on) { return after(rpc('pulse_toggle', { p_what: what, p_id: id, p_on: !!on })); },
     newRequest: function (p) { return after(rpc('pulse_new_request', { p: p })); },
     reset: function () { return rpc('pulse_reset').then(function (s) { set(s, 'live'); return state; }); },
+    /* Audience: the Nova Bank customers that a targeting (cards, include rows, exclude rows) selects, from the shared
+       customers and transactions. Returns { groups: [[card mask, customers]], removed: [...], samples: [ids] }. */
+    audience: function (tg, mask) { return rpc('pulse_audience', { p_tg: tg || {}, p_mask: mask || 0 }); },
+    setTargeting: function (offerId, tg) { return after(rpc('pulse_set_targeting', { p_offer: offerId, p_tg: tg })); },
+    hub: function () { return hubP || (hubP = rpc('pulse_hub_meta').catch(function (e) { hubP = null; throw e; })); },
+    /* Card counts from audience groups: bit (1 << (card id - 1)) for each card product */
+    reach: function (groups, sel) {
+      var r = { customers: 0, cards: 0, byCard: {} };
+      (groups || []).forEach(function (g) {
+        var m = g[0], n = g[1], hit = m & sel; if (!hit) return;
+        r.customers += n;
+        for (var id = 1; id <= 16; id++) if (hit & (1 << (id - 1))) { r.cards += n; r.byCard[id] = (r.byCard[id] || 0) + n; }
+      });
+      return r;
+    },
+    maskOf: function (ids) { return (ids || []).reduce(function (m, id) { return m | (1 << (id - 1)); }, 0); },
+    tgKey: function (tg) { tg = tg || {}; return JSON.stringify([tg.inc || [], tg.exc || []]); },
     /* helpers */
     logo: function (domain, size) { return 'https://img.logo.dev/' + domain + '?token=pk_PCfI5A2ISc2tZmQNIql7Ww&size=' + (size || 128) + '&format=png&retina=true'; },
     bankRow: function (offer, bank) { return ((state && state.banksByOffer[offer.id || offer]) || []).filter(function (b) { return b.bank === (bank || 'Nova Bank'); })[0] || null; },
@@ -3195,13 +3214,17 @@ render();
     });
     return ids;
   };
+  var audOf = function (o, r) {   // the audience counted in Supabase, once LuneHub has it (see Card Products below)
+    var a = AUDK[PS.tgKey(tgOfSid(o.id))]; if (!a) return 0;
+    return PS.reach(a.groups, PS.maskOf(r.status === 'in_review' ? [1, 2, 3, 4, 5, 6] : cardIdsOf(r.programmes))).customers;
+  };
   var toCamp = function (s, o, r) {
     var h = (o.meta && o.meta.hub) || {}, b = o.brand;
     return {
       id: +o.id.replace(/\D/g, ''), sid: o.id, brand: b.name, logo: PS.logo(b.domain), cover: h.cover || 'nb-amazon',
       name: o.title.split(' · ').slice(1).join(' · ') || o.title, category: b.category, ref: h.ref || undefined,
       desc: o.desc || '', cashback: +o.reward_pct || 0, budget: +o.budget || 0, cap: +o.cap || 0,
-      start: iso(o.start_date), end: iso(o.end_date), refund: o.refund_days || 30, audience: h.audience || 25000,
+      start: iso(o.start_date), end: iso(o.end_date), refund: o.refund_days || 30, audience: audOf(o, r) || h.audience || 25000,
       status: HUB_ST[r.status], dispatched: r.sent_at, selected: r.status === 'in_review' ? [1, 2, 3, 4, 5, 6] : cardIdsOf(r.programmes),
       decidedBy: r.decided_by || null, decidedAt: r.decided_at || null, reasons: r.reasons || [], note: r.reason || '',
       activations: h.activations || 0, views: h.views || 0, dAct: h.dAct || 0, dViews: h.dViews || 0, mids: o.mids || []
@@ -3307,6 +3330,43 @@ render();
         .reduce(function (p, it) { return p.then(function () { return PS.toggle('offer', it.id, want); }); }, Promise.resolve()).catch(fail);
     }
   }, true);
+
+  /* ---------- Card Products: the reach of the targeting that Lune set in Pulse Admin, counted in Supabase on the
+     shared Nova Bank customers and transactions (the same numbers as Test audience in Pulse Admin).
+     Each card shows its holders in the audience. Targeted cardholders adds the selected cards. Audience counts each
+     customer once, as LuneHub's own audience tip says. */
+  var AUDK = {}, audBusy = {};
+  var tgOfSid = function (sid) { var o = PS.state && PS.state.offerById[sid]; return (o && o.meta && o.meta.targeting) || {}; };
+  function audFor(sid) {
+    if (!sid || !PS.state) return null;
+    var tg = tgOfSid(sid), k = PS.tgKey(tg);
+    if (AUDK[k]) return AUDK[k];
+    if (!audBusy[k]) {
+      audBusy[k] = 1;
+      PS.audience({ inc: tg.inc || [], exc: tg.exc || [] }, 0)
+        .then(function (r) { AUDK[k] = r; delete audBusy[k]; redraw(); }, function (e) { delete audBusy[k]; console.warn('[PulseStore] audience:', e.message); });
+    }
+    return null;
+  }
+  var nfmt = function (n) { return Number(n || 0).toLocaleString('en-US'); };
+  window.__PS_REACH = function (c, list) {
+    var r = audFor(c && c.sid); if (!r) return list;
+    var by = PS.reach(r.groups, 0x7fffffff).byCard;
+    return list.map(function (k) { return Object.assign({}, k, { holders: by[k.id] || 0 }); });
+  };
+  window.__PS_AUD = function (c, chosen) {
+    var r = audFor(c && c.sid); if (!r) return '';
+    var n = PS.reach(r.groups, PS.maskOf((chosen || []).map(function (k) { return k.id; }))).customers;
+    c.audience = n;
+    return '<div class="flex items-baseline gap-2" title="' + 'Each customer counts once, also when the customer holds more than one selected card.' + '"><p class="text-2xl font-semibold text-grey-900">' + nfmt(n) + '<\/p><p class="text-sm font-medium text-grey-100">Customers in the audience<\/p><\/div>';
+  };
+  /* The transactions LuneHub builds in the browser must be the rows in Supabase: compare the check sums. */
+  PS.hub().then(function (m) {
+    var H = window.HUBDATA; if (!H || !m || !m.hash) return;
+    var h = 0; for (var i = 0; i < H.N; i++) h = (h * 31 + H.tBrand[i] * 7 + H.tCust[i] * 13 + H.tDay[i] + Math.round(H.tAmt[i] * 100)) >>> 0;
+    if (h === +m.hash) console.info('[PulseStore] LuneHub transactions match the shared data (' + H.N + ' rows)');
+    else console.warn('[PulseStore] LuneHub transactions differ from the shared data. Run node hub/load_hub.js again.', h, m.hash);
+  }).catch(function () {});
 
   /* Network switches above the Affiliate Manager table */
   function netBar() {
