@@ -3731,14 +3731,16 @@ window.__PS_AUD0 = {"[[{\"op\":\"least\",\"v1\":\"500\",\"v2\":\"\",\"val\":\"Tr
   if (!base()) return;
 
   var MEMBERS = X.MEMBERS, S = X.S;
-  var UNIT = { TEST_AIRLINE: 'miles', TEST_HOTEL: 'hotel points' };
+  var UNIT = { etihad: 'Etihad Guest Miles', airarabia: 'Airewards points', qatar: 'Avios', turkish: 'Miles&Smiles miles', flynas: 'SMILE points',
+    accor: 'Reward points', ihg: 'IHG points', TEST_AIRLINE: 'miles', TEST_HOTEL: 'hotel points' };
+  var unit = function (o) { return UNIT[o.partner_key] || UNIT[o.cosmo_program_id] || 'points'; };
   var n0 = function (n) { return (+n || 0).toLocaleString('en-US'); };
   var day = function (iso) { return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
   var longDay = function (iso) { return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
   var shortRef = function (r) { return String(r || '').split('-').slice(0, 3).join('-'); };
   function text(o) {
     var t = shortRef(o.reference_number) + '. ' + n0(o.debit_points) + ' points to ' + (o.partner_name || o.partner_key) + ', ' +
-      n0(o.destination_points) + ' ' + (UNIT[o.cosmo_program_id] || 'points') + ' through Cosmo Points';
+      n0(o.destination_points) + ' ' + unit(o) + ' through Cosmo Points';
     if (o.status === 'completed') return t + '. Cosmo transaction ' + o.cosmo_transaction_id;
     if (o.status === 'failed') return t + '. Not issued';
     return t + '. Waiting for Cosmo';
