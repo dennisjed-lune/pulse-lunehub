@@ -3720,7 +3720,7 @@ window.__PS_AUD0 = {"[[{\"op\":\"least\",\"v1\":\"500\",\"v2\":\"\",\"val\":\"Tr
 (function () {
   var PS = window.PulseStore, X = window.__LH_EXT;
   if (!PS || PS.offline || !X || !X.MEMBERS || !X.S) return;
-  var DEMO_API = '';
+  var DEMO_API = 'https://pulse-dev.lunedata.io';
   var API_KEY = 'pulse-demo-api', POLL_MS = 5000, START_POINTS = 48350;
   var store = {
     get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
