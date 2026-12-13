@@ -2469,6 +2469,7 @@ document.addEventListener('submit', (e) => {
   if (f.dataset.form === 'mem') { const el = document.getElementById('memQ'); if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (er) { /* not a text input */ } } }
 }, true);
 window.__LH_EXT = { S, affFiltered, rcFiltered, rerender, SW, RC_ACTIVE, RC_CATS, RC_MKTS, LH_PROGS };
+window.__LH_EXT = Object.assign(window.__LH_EXT || {}, { MEMBERS });   // TECH-10875: the pulse-store block adds wallet customers from Pulse
 })();
 </script>
 <script>/* LuneHub bank portal, Pulse menu only: offline demo rebuild of lunehub.dev.lunedata.io
@@ -3709,6 +3710,80 @@ window.__PS_AUD0 = {"[[{\"op\":\"least\",\"v1\":\"500\",\"v2\":\"\",\"val\":\"Tr
   new MutationObserver(function () { netBar(); }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
 
   PS.subscribe(function (s) { applyCampaigns(s); applyExt(s); redraw(); netBar(); });
+})();
+
+/* LuneHub <- Pulse demo API (TECH-10875). Loyalty Programmes -> Members: each wallet customer (WALLET-...) who redeemed
+   through Pulse is a member. The ledger starts from the wallet's opening balance; each Cosmo Points order is a
+   Points redemption row, and a failed one is followed by its reversal. Refreshes every 5 seconds while Members is open.
+   Pulse base URL: ?demoApi=https://... once (saved in this browser, shared with the wallet on the same site), ?demoApi= to clear,
+   else DEMO_API below. Empty, or ?offline, keeps the sample members only. */
+(function () {
+  var PS = window.PulseStore, X = window.__LH_EXT;
+  if (!PS || PS.offline || !X || !X.MEMBERS || !X.S) return;
+  var DEMO_API = '';
+  var API_KEY = 'pulse-demo-api', POLL_MS = 5000, START_POINTS = 48350;
+  var store = {
+    get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+  };
+  (function () { var m = /[?&]demoApi=([^&]*)/.exec(location.search); if (m) store.set(API_KEY, decodeURIComponent(m[1]) || null); })();
+  var base = function () { return (store.get(API_KEY) || DEMO_API || '').replace(/\/+$/, ''); };
+  if (!base()) return;
+
+  var MEMBERS = X.MEMBERS, S = X.S;
+  var UNIT = { TEST_AIRLINE: 'miles', TEST_HOTEL: 'hotel points' };
+  var n0 = function (n) { return (+n || 0).toLocaleString('en-US'); };
+  var day = function (iso) { return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
+  var longDay = function (iso) { return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
+  var shortRef = function (r) { return String(r || '').split('-').slice(0, 3).join('-'); };
+  function text(o) {
+    var t = shortRef(o.reference_number) + '. ' + n0(o.debit_points) + ' points to ' + (o.partner_name || o.partner_key) + ', ' +
+      n0(o.destination_points) + ' ' + (UNIT[o.cosmo_program_id] || 'points') + ' through Cosmo Points';
+    if (o.status === 'completed') return t + '. Cosmo transaction ' + o.cosmo_transaction_id;
+    if (o.status === 'failed') return t + '. Not issued';
+    return t + '. Waiting for Cosmo';
+  }
+  function member(id, orders) {   // orders oldest first
+    var bal = START_POINTS, first = orders[0].created_at;
+    var ledger = [[day(first), day(first), 'Opening balance', 'Balance carried into the wallet demo', START_POINTS, '', bal]];
+    orders.forEach(function (o) {
+      var when = day(o.created_at), done = day(o.finished_at || o.created_at);
+      bal -= o.debit_points;
+      ledger.push([when, when, 'Points redemption', text(o), -o.debit_points, 'LAF-116 LIT-11', bal]);
+      if (o.status === 'failed') {
+        bal += o.debit_points;
+        ledger.push([done, done, 'Redemption reversed', shortRef(o.reference_number) + '. ' + (o.error_message || 'Cosmo did not issue the points') + '. Points returned', o.debit_points, 'LAF-117', bal]);
+      }
+    });
+    var exp = new Date(first); exp.setFullYear(exp.getFullYear() + 1);
+    return { id: id, tier: 'Silver', since: longDay(first), ledger: ledger, expiry: [[longDay(exp.toISOString()), bal]], psLive: true };
+  }
+
+  var sig = '';
+  var onMembers = function () { return !!document.getElementById('memDetail'); };   // the Members tab of Loyalty Programmes is on screen
+  var typing = function () { var a = document.activeElement, t = a && a.tagName; return t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT'; };
+  var busy = false;
+  function load() {
+    if (busy) return;
+    busy = true;
+    fetch(base() + '/api/demo/v1/redemption_orders', { cache: 'no-store', headers: { Accept: 'application/json' } })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (j) {
+        var orders = (j.orders || []).filter(function (o) { return o.bank_name === 'Nova Bank'; });
+        var next = orders.map(function (o) { return o.id + ':' + o.status; }).join(',');
+        if (next === sig) return;
+        sig = next;
+        Object.keys(MEMBERS).forEach(function (k) { if (MEMBERS[k].psLive) delete MEMBERS[k]; });
+        var by = {};
+        orders.slice().reverse().forEach(function (o) { (by[o.customer_ref] = by[o.customer_ref] || []).push(o); });
+        Object.keys(by).forEach(function (id) { MEMBERS[id] = member(id, by[id]); });
+        if (onMembers() && !typing() && !document.querySelector('[role="dialog"]')) X.rerender();
+      })
+      .catch(function (e) { console.warn('[PulseStore] Pulse orders not loaded:', e.message); })
+      .then(function () { busy = false; });
+  }
+  load();
+  setInterval(function () { if (onMembers() && !document.hidden) load(); }, POLL_MS);
 })();
 
 </script>

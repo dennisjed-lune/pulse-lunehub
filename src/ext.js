@@ -1225,6 +1225,7 @@ const saveStart = (c) => {
 };
 
 window.EXT = { canAccept, campTx, rulesTab, P, tagP, tagB, progPicker, progCards, progsCovered, acceptHint, progList, CARD_PROGS, startActions };
+window.__LH_EXT = Object.assign(window.__LH_EXT || {}, { MEMBERS });   // TECH-10875: the pulse-store block adds wallet customers from Pulse
 
 /* ---------- Events (namespaced data-x so they never clash with the Pulse app) ---------- */
 const toast = (m) => { if (window.__TOAST) window.__TOAST('success', m); };
