@@ -145,7 +145,8 @@ const campTxData = (c) => {
   const H = HB(), bi = c ? bIdx(c.brand) : -1;
   const empty = { rows: [], q: 0, qn: 0, spend: 0, acc: 0, rev: 0, hold: 0, pay: 0, cust: 0 };
   if (!H || bi < 0 || !['live', 'completed'].includes(c.status)) return empty;
-  const key = [c.start, c.end, c.status, (c.selected || []).join('.'), c.activations, c.audience, c.cashback, c.cap, c.budget, c.refund, c.desc].join('|');
+  const buys = demoBuys(c);   // the wallet's demo purchases on this campaign (TECH-10898)
+  const key = [c.start, c.end, c.status, (c.selected || []).join('.'), c.activations, c.audience, c.cashback, c.cap, c.budget, c.refund, c.desc, buys.map((e) => e.reference).join('.')].join('|');
   if (TXC[c.id] && TXC[c.id].key === key) return TXC[c.id].all;
   const st0 = new Date(c.start), s0 = Math.max(0, txDayOf(c.start)), e0 = Math.min(H.NDAYS - 2, txDayOf(c.end)), startMin = txDayOf(c.start) === s0 ? st0.getHours() * 60 + st0.getMinutes() : 0;
   const min = minSpendOf(c), capTx = capTxOf(c), capCu = c.cap || Infinity, budget = c.budget || Infinity, pct = (c.cashback || 0) / 100;
@@ -172,6 +173,11 @@ const campTxData = (c) => {
     }
     rows.push({ i, d, cu, amt, dec, why, cb });
   }
+  buys.slice().reverse().forEach((e, k) => {   // oldest first. Posted at once, so no hold: the reward is what the wallet credited (100 points = AED 1)
+    const cb = Math.round(+e.points || 0) / 100;
+    rows.push({ i: 2e9 + k, d: Math.max(s0, Math.min(H.NDAYS - 1, txDayOf(e.created_at))), cu: -1, amt: +e.spend_aed, dec: 'Qualified', why: '', cb, demo: e });
+    spent += cb;
+  });
   rows.reverse();   // newest first
   const all = { rows, ...txTotals(c, rows, 0) };
   TXC[c.id] = { key, all };
@@ -179,19 +185,21 @@ const campTxData = (c) => {
 };
 /* Totals of the rows on or after day `from` (0 = all). Reversed purchases qualified first, so they count as accrued and reversed. */
 const txTotals = (c, rows, from) => {
-  const H = HB(), hold = c.refund || 30, t = { q: 0, qn: 0, spend: 0, acc: 0, rev: 0, hold: 0, pay: 0, cust: 0 }, cs = new Set();
-  rows.forEach((r) => { if (r.d < from || r.dec === 'Rejected') return; t.q++; t.spend += r.amt; t.acc += r.cb;
-    if (r.dec === 'Reversed') t.rev += r.cb; else { t.qn++; cs.add(r.cu); if (H.NDAYS - 1 - r.d < hold) t.hold += r.cb; } });
+  const H = HB(), hold = c.refund || 30, t = { q: 0, qn: 0, spend: 0, acc: 0, rev: 0, hold: 0, pay: 0, cust: 0, demo: 0 }, cs = new Set();
+  rows.forEach((r) => { if (r.d < from || r.dec === 'Rejected') return; t.q++; t.spend += r.amt; t.acc += r.cb; if (r.demo) t.demo++;
+    if (r.dec === 'Reversed') t.rev += r.cb; else { t.qn++; cs.add(r.demo ? r.demo.customer_ref : r.cu); if (!r.demo && H.NDAYS - 1 - r.d < hold) t.hold += r.cb; } });
   t.pay = t.acc - t.rev - t.hold; t.cust = cs.size;
   return t;
 };
 const txFrom = (months) => { const H = HB(); return H ? Math.max(0, H.NDAYS - 1 - Math.round(months * 30.44)) : 0; };
-const txWhen = (r) => { const H = HB(), age = H.NDAYS - 1 - r.d, hm = `${String(Math.floor(H.tMin[r.i] / 60)).padStart(2, '0')}:${String(H.tMin[r.i] % 60).padStart(2, '0')}`; return age === 0 ? `Today ${hm}` : age === 1 ? `Yesterday ${hm}` : age < 30 ? `${age} days ago` : H.dayDate(r.d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
+const demoBuys = (c) => ((window.__LH_DEMO_BUYS || {})[c && c.sid] || []);
+const txWhen = (r) => { if (r.demo) { const t = new Date(r.demo.created_at), hm = t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), age = HB().NDAYS - 1 - r.d; return age === 0 ? `Today ${hm}` : age === 1 ? `Yesterday ${hm}` : t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); }
+  const H = HB(), age = H.NDAYS - 1 - r.d, hm = `${String(Math.floor(H.tMin[r.i] / 60)).padStart(2, '0')}:${String(H.tMin[r.i] % 60).padStart(2, '0')}`; return age === 0 ? `Today ${hm}` : age === 1 ? `Yesterday ${hm}` : age < 30 ? `${age} days ago` : H.dayDate(r.d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
 const txRow = (c, r, withCamp) => {
-  const H = HB(), hold = c.refund || 30, age = H.NDAYS - 1 - r.d, inHold = r.dec === 'Qualified' && age < hold;
+  const H = HB(), hold = c.refund || 30, age = H.NDAYS - 1 - r.d, inHold = !r.demo && r.dec === 'Qualified' && age < hold;
   const status = r.dec !== 'Qualified' ? '–' : inHold ? 'In hold' : age === hold ? 'Payable' : 'Paid';
   return { cells: (withCamp ? [`<span class="font-semibold text-grey-900">${esc(c.brand)}</span> · ${esc(c.name)}`] : []).concat([
-    H.CUST_ID(r.cu), txCell(String(H.BASE_ID + r.i), r.dec), txWhen(r), aed(r.amt),
+    r.demo ? esc(r.demo.customer_ref) : H.CUST_ID(r.cu), txCell(r.demo ? String(r.demo.reference).split('-').slice(0, 3).join('-') : String(H.BASE_ID + r.i), r.dec), txWhen(r), aed(r.amt),
     badge(r.dec, r.dec === 'Rejected' ? 'bad' : r.dec === 'Reversed' ? 'warn' : 'ok'), reasonCell(r.why),
     aed(r.dec === 'Reversed' ? -r.cb : r.cb), inHold ? `in ${hold - age} days` : '–', status]) };
 };
