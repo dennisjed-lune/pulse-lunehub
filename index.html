@@ -535,7 +535,7 @@ const sidebar = (path, user, opts = {}) => `
             <li data-sidebar="menu-item" class="group/menu-item relative"><a href="#/overview" data-sidebar="menu-button" data-active="${path === '/overview'}" class="${TOP}">${ic('lucide:layout-dashboard', 'text-grey-80 size-5')}<span>Overview</span></a></li>
             ${group('Enrichment', ICO_ENRICH, [['/transactions', 'Transactions']], path)}
             ${group('Analytics', ic('lucide:chart-column', 'size-5 text-grey-80'), [['/analytics/dashboard', 'Dashboard'], ['/analytics/brands', 'Brands'], ['/analytics/categories', 'Categories']], path)}
-            ${group('Pulse', ic('ph:pulse', 'size-5 text-grey-80'), [['/pulse/campaign-manager', 'CLO Manager', [['/pulse/card-management', 'Card Management'], ['/pulse/reports', 'Campaign Analytics']]], ['/pulse/affiliate-manager', 'Affiliate Manager', [['/pulse/affiliate-analytics', 'Affiliate Analytics']]], ['/pulse/redemption-catalogue', 'Redemption Catalogue'], ['/pulse/customer-service', 'Customer Service'], ['/pulse/programme', 'Loyalty Programmes']], path)}
+            ${group('Pulse', ic('ph:pulse', 'size-5 text-grey-80'), [['/pulse/campaign-manager', 'CLO Manager', [['/pulse/card-management', 'Card Management'], ['/pulse/reports', 'Campaign Analytics']]], ['/pulse/affiliate-manager', 'Affiliate Manager', [['/pulse/affiliate-analytics', 'Affiliate Analytics']]], ['/pulse/redemption-catalogue', 'Redemption Catalogue'], ['/pulse/transaction-simulation', 'Transaction Simulation'], ['/pulse/customer-service', 'Customer Service'], ['/pulse/programme', 'Loyalty Programmes']], path)}
             <li data-sidebar="menu-item" class="group/menu-item relative"><a href="#/settings" data-sidebar="menu-button" data-active="${path === '/settings'}" class="${TOP}">${ic('ph:gear', 'size-5 text-grey-80')}<span>Settings</span></a></li>
           </ul>
         </div>
@@ -1819,7 +1819,7 @@ function campOps() {
 }
 
 /* ---------- Routing into the LuneHub shell ---------- */
-const PAGES = { '/pulse/cashback': ['Cashback & Settlement', settle], '/pulse/customer-service': ['Customer Service', service], '/pulse/reports': ['Campaign Analytics', reports], '/pulse/programme': ['Loyalty Programme', programme], '/pulse/ranking': ['Ranking & Testing', ranking], '/pulse/campaign-ops': ['Campaign Operations', campOps], '/pulse/affiliate-manager': ['Affiliate Manager', () => affiliatePage()], '/pulse/affiliate-analytics': ['Affiliate Analytics', () => affAnalytics()], '/pulse/redemption-catalogue': ['Redemption Catalogue', () => redemptionPage()] };
+const PAGES = { '/pulse/cashback': ['Cashback & Settlement', settle], '/pulse/customer-service': ['Customer Service', service], '/pulse/reports': ['Campaign Analytics', reports], '/pulse/programme': ['Loyalty Programme', programme], '/pulse/ranking': ['Ranking & Testing', ranking], '/pulse/campaign-ops': ['Campaign Operations', campOps], '/pulse/affiliate-manager': ['Affiliate Manager', () => affiliatePage()], '/pulse/affiliate-analytics': ['Affiliate Analytics', () => affAnalytics()], '/pulse/redemption-catalogue': ['Redemption Catalogue', () => redemptionPage()], '/pulse/transaction-simulation': ['Transaction Simulation', () => simPage()] };
 const orig = { match: H.match, render: H.render.bind(H), after: H.after.bind(H) };
 let last = null;
 H.match = (p) => !!PAGES[p] || orig.match(p);
@@ -2305,6 +2305,38 @@ const rcoPanel = () => {
     <div class="flex items-center gap-2">${pgBtn(f.page - 1, 'Previous', f.page <= 1)}<span class="text-sm font-semibold text-grey-600">Page ${nf(f.page)} of ${nf(pages)}</span>${pgBtn(f.page + 1, 'Next', f.page >= pages)}</div></div>`;
   return k + card('Orders', '', '', controls + (rows.length ? table(['Order', 'Customer', 'Supplier', 'Item', 'Points debited', 'Money value', 'Status', 'Supplier reference'], body, [4, 5]) : empty) + foot, false);
 };
+/* ---------- Page: Transaction Simulation (demo only, TECH-10898) ----------
+   Stands in for the bank's transaction feed. A wallet customer who taps Shop now has an In progress purchase; uploading
+   the transaction here with the amount spent settles it at 1 point per AED, and the wallet shows the points within
+   5 seconds. A card-linked offer has no click: its upload makes a settled purchase straight away.
+   Data and actions live in window.__LH_SIM (the demo API block at the end of the file). */
+const simPage = () => {
+  const M = window.__LH_SIM || { earnings: [], customers: [], offers: [], form: { cust: '', offer: '', amt: '' } };
+  const f = M.form, cust = String(f.cust || '').trim().toUpperCase();
+  const open = M.earnings.filter((e) => e.status === 'in_progress' && e.customer_ref === cust);
+  const opt = (v, label) => `<option value="${esc(v)}"${f.offer === v ? ' selected' : ''}>${esc(label)}</option>`;
+  const offers = (open.length ? `<optgroup label="Tapped Shop now, waiting for the bank">${open.map((e) => opt(e.offer_id, e.brand_name + ' · ' + e.offer_title)).join('')}</optgroup>` : '')
+    + `<optgroup label="All offers">${M.offers.map((o) => opt(o.id, o.label)).join('')}</optgroup>`;
+  const form = `<div class="grid items-start gap-4" style="grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))">
+    ${field('simCust', 'Customer', `<input id="simCust" list="simCustList" class="${INPUT}" value="${esc(f.cust)}" placeholder="WALLET-..." autocomplete="off" spellcheck="false"><datalist id="simCustList">${M.customers.map((c) => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join('')}</datalist>`, 'Wallet customers who tapped Shop now or redeemed')}
+    ${field('simOffer', 'Offer', `<select id="simOffer" class="${INPUT} cursor-pointer"><option value="">Choose an offer</option>${offers}</select>`, open.length ? `${nf(open.length)} purchase${open.length === 1 ? '' : 's'} waiting for the bank` : 'Card-linked or affiliate offer')}
+    ${field('simAmt', 'Amount spent (AED)', `<input id="simAmt" type="number" inputmode="numeric" min="1" max="100000" step="1" class="${INPUT}" value="${esc(f.amt)}" placeholder="250">`, '1 point per AED')}
+    <div style="padding-top:1.75rem"><button type="button" id="simGo" class="${BTN_PRI}"${M.busy ? ' disabled' : ''}>${M.busy ? 'Uploading...' : 'Upload transaction'}</button></div></div>`;
+  const msg = M.msg ? `<p class="text-sm font-semibold ${M.msg.ok ? 'text-primary-500' : 'text-error-300'}" role="${M.msg.ok ? 'status' : 'alert'}">${esc(M.msg.text)}</p>` : '';
+  const when = (iso) => iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  const rows = M.earnings.slice(0, 50).map((e) => ({ cells: [
+    esc(when(e.settled_at || e.created_at)), `<span class="font-mono text-xs">${esc(e.customer_ref)}</span>`, esc(e.bank_name), esc(e.brand_name),
+    e.spend_aed == null ? '-' : 'AED ' + nf(e.spend_aed), e.status === 'settled' ? nf(e.points) : '-',
+    e.status === 'settled' ? badge('Settled', 'ok') : badge('In progress', 'warn'),
+    esc(e.source === 'bank_upload' ? 'Bank upload' : e.status === 'settled' ? 'Shop now, then bank upload' : 'Shop now'),
+    `<span class="font-mono text-xs">${esc(e.reference)}</span>`] }));
+  const list = rows.length ? table(['When', 'Customer', 'Bank', 'Merchant', 'Amount', 'Points', 'Status', 'Source', 'Reference'], rows, [4, 5])
+    : `<p class="px-6 text-sm font-medium text-grey-600">${M.ready ? 'No purchases yet. Tap Shop now on an offer in the wallet, or upload a card transaction above.' : (M.err ? esc(M.err) : 'Loading purchases...')}</p>`;
+  return `<div class="flex flex-col gap-6 pb-8">${pageHead('Transaction Simulation', 'Demo environment only. In production, card transactions arrive in the bank\'s transaction feed and affiliate sales come from Admitad.')}
+    ${card('Upload a transaction', 'Settles the customer\'s purchase. The points show in the wallet within 5 seconds.', badge('Demo', 'info'), form + msg)}
+    ${card('Purchases', 'Newest first. Refreshes every 5 seconds.', '', list, false)}</div>`;
+};
+
 const redemptionPage = () => {
   const pg = LH_PROGS.find((x) => x.id === S.rc.pid) || LH_PROGS[0];
   const pick = `<div class="flex flex-wrap items-end gap-3"><div style="min-width:22rem">${field('rc.pid', 'Programme', select('rc.pid', LH_PROGS.map((x) => [x.id, x.name + ' · ' + x.kind]), pg.id))}</div></div>`;
@@ -3889,7 +3921,7 @@ window.__PS_AUD0 = {"[[],[]]":{"groups":[[1,384],[2,179],[3,57],[4,27],[5,37],[6
   var n0 = function (n) { return (+n || 0).toLocaleString('en-US'); };
   var day = function (iso) { return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
   var longDay = function (iso) { return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
-  var shortRef = function (r) { return String(r || '').split('-').slice(0, 3).join('-'); };
+  var shortRef = function (r) { return String(r || ''); };   // the full reference, as the wallet and Cosmo show it
   function text(o) {
     if (o.supplier === 'yougotagift' && window.__PS_GIFT_TEXT) return window.__PS_GIFT_TEXT(o);
     var t = shortRef(o.reference_number) + '. ' + n0(o.debit_points) + ' points to ' + (o.partner_name || o.partner_key) + ', ' +
@@ -3898,9 +3930,8 @@ window.__PS_AUD0 = {"[[],[]]":{"groups":[[1,384],[2,179],[3,57],[4,27],[5,37],[6
     if (o.status === 'failed') return t + '. Not issued';
     return t + '. Waiting for Cosmo';
   }
-  function earnText(e) {   // a demo purchase after the wallet activated an offer (TECH-10898)
-    return String(e.reference).split('-').slice(0, 3).join('-') + '. ' + e.brand_name + ', ' + e.offer_title + '. Demo purchase of AED ' +
-      n0(e.spend_aed) + ', 1 point per AED';
+  function earnText(e) {   // a purchase the bank settled (Transaction Simulation), 1 point per AED (TECH-10898)
+    return e.reference + '. ' + e.brand_name + ', ' + e.offer_title + '. Purchase of AED ' + n0(e.spend_aed) + ', 1 point per AED';
   }
   function member(id, events) {   // events oldest first: { at, order } or { at, earning }
     var bal = START_POINTS, first = events[0].at;
@@ -3938,13 +3969,13 @@ window.__PS_AUD0 = {"[[],[]]":{"groups":[[1,384],[2,179],[3,57],[4,27],[5,37],[6
     Promise.all([get('redemption_orders'), get('earnings').catch(function () { return { earnings: [] }; })])
       .then(function (res) {
         var orders = res[0].orders || [], earnings = res[1].earnings || [];   // every wallet customer, whichever bank the wallet is set to (TECH-10886)
-        var next = orders.map(function (o) { return o.id + ':' + o.status; }).join(',') + '|' + earnings.map(function (e) { return e.id; }).join(',');
+        var next = orders.map(function (o) { return o.id + ':' + o.status; }).join(',') + '|' + earnings.map(function (e) { return e.id + ':' + e.status; }).join(',');
         if (next === sig) return;
         sig = next;
         Object.keys(MEMBERS).forEach(function (k) { if (MEMBERS[k].psLive) delete MEMBERS[k]; });
         var by = {}, add = function (ref, ev) { (by[ref] = by[ref] || []).push(ev); };
         orders.forEach(function (o) { add(o.customer_ref, { at: o.created_at, order: o }); });
-        earnings.forEach(function (e) { add(e.customer_ref, { at: e.created_at, earning: e }); });
+        earnings.forEach(function (e) { if (e.status !== 'in_progress') add(e.customer_ref, { at: e.settled_at || e.created_at, earning: e }); });   // In progress: no points yet
         Object.keys(by).forEach(function (id) {
           MEMBERS[id] = member(id, by[id].sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; }));
         });
@@ -3955,6 +3986,79 @@ window.__PS_AUD0 = {"[[],[]]":{"groups":[[1,384],[2,179],[3,57],[4,27],[5,37],[6
   }
   load();
   setInterval(function () { if (onMembers() && !document.hidden) load(); }, POLL_MS);
+})();
+
+/* Transaction Simulation page data (TECH-10898, demo meeting 14 Dec 2026). Stands in for the bank's transaction feed:
+   POST /earnings/settle on the cosmo Edge Function settles a wallet customer's purchase at 1 point per AED.
+   Customers come from the purchases and redemption orders; offers from the Pulse store. Refreshes every 5 seconds on the page. */
+(function () {
+  var PS = window.PulseStore, X = window.__LH_EXT;
+  if (!PS || PS.offline || !X || !X.rerender) return;
+  var DEMO_API = 'https://ycdtuebjuczbgizlergv.supabase.co/functions/v1/cosmo';
+  var base = function () { var b = DEMO_API; try { b = localStorage.getItem('pulse-demo-api-v2') || DEMO_API; } catch (e) {} return String(b || '').replace(/\/+$/, ''); };
+  var KIND = { clo: 'Card-linked', affiliate: 'Affiliate link', promo: 'Promo code' };
+  var M = window.__LH_SIM = { ready: false, err: '', busy: false, msg: null, earnings: [], customers: [], offers: [], form: { cust: '', offer: '', amt: '' } };
+  var onPage = function () { return /^#\/pulse\/transaction-simulation/.test(location.hash); };
+  var typing = function () { var a = document.activeElement; return !!a && (a.id === 'simCust' || a.id === 'simAmt' || a.id === 'simOffer'); };
+  var call = function (method, path, body) {
+    return fetch(base() + '/api/demo/v1/' + path, { method: method, cache: 'no-store', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error((j && (j.error || j.message)) || 'HTTP ' + r.status); return j; }); });
+  };
+  function offers() {
+    var st = PS.state;
+    if (!st || !st.offers) return [];
+    return st.offers.filter(function (o) { return KIND[o.kind] && o.enabled !== false; })
+      .map(function (o) { var b = (o.brand && o.brand.name) || o.brand_id; return { id: o.id, brand: b, label: b + ' · ' + (o.title || '') + ' · ' + KIND[o.kind] }; })
+      .sort(function (a, b) { return a.brand.localeCompare(b.brand); });
+  }
+  var sig = '';
+  function load(force) {
+    return Promise.all([call('GET', 'earnings'), call('GET', 'redemption_orders').catch(function () { return { orders: [] }; })]).then(function (res) {
+      var earnings = res[0].earnings || [], orders = res[1].orders || [], seen = {}, customers = [];
+      var t = function (iso) { return new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+      earnings.map(function (e) { return { id: e.customer_ref, bank: e.bank_name, at: e.created_at }; })
+        .concat(orders.map(function (o) { return { id: o.customer_ref, bank: o.bank_name, at: o.created_at }; }))
+        .sort(function (a, b) { return a.at < b.at ? 1 : -1; })
+        .forEach(function (c) { if (seen[c.id]) return; seen[c.id] = 1; customers.push({ id: c.id, label: (c.bank || 'Nova Bank') + ' · last active ' + t(c.at) }); });
+      M.earnings = earnings; M.customers = customers; M.offers = offers(); M.ready = true; M.err = '';
+      var next = earnings.map(function (e) { return e.id + ':' + e.status; }).join(',') + '|' + customers.length + '|' + M.offers.length;
+      if ((force || next !== sig) && onPage() && !typing()) X.rerender();
+      sig = next;
+    }).catch(function (e) { M.err = 'Purchases not loaded: ' + e.message; if (onPage() && !typing()) X.rerender(); });
+  }
+  function pickOpenOffer() {   // the customer's newest purchase waiting for the bank
+    var c = M.form.cust.trim().toUpperCase(), o = M.earnings.filter(function (e) { return e.status === 'in_progress' && e.customer_ref === c; })[0];
+    if (o) M.form.offer = o.offer_id;
+  }
+  document.addEventListener('input', function (e) {
+    var t = e.target;
+    if (t.id === 'simCust') M.form.cust = t.value;
+    else if (t.id === 'simAmt') M.form.amt = t.value;
+  });
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.id === 'simCust') { M.form.cust = t.value.trim().toUpperCase(); pickOpenOffer(); M.msg = null; t.blur(); X.rerender(); }
+    else if (t.id === 'simOffer') M.form.offer = t.value;
+  });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('#simGo') || M.busy) return;
+    var f = M.form, cust = f.cust.trim().toUpperCase(), amt = Number(f.amt);
+    var fail = !/^WALLET-[A-F0-9]{16}$/.test(cust) ? 'Choose a wallet customer (WALLET- followed by 16 characters).'
+      : !f.offer ? 'Choose an offer.' : !(Number.isInteger(amt) && amt >= 1 && amt <= 100000) ? 'Enter the amount spent, a whole number of AED from 1 to 100,000.' : '';
+    if (fail) { M.msg = { ok: false, text: fail }; X.rerender(); return; }
+    M.busy = true; M.msg = null; X.rerender();
+    call('POST', 'earnings/settle', { earning: { customer_ref: cust, offer_id: f.offer, spend_aed: amt } }).then(function (j) {
+      var x = j.earning;
+      M.msg = { ok: true, text: 'Settled: AED ' + amt.toLocaleString('en-US') + ' at ' + x.brand_name + ', ' + (+x.points).toLocaleString('en-US') + ' points for ' + cust +
+        (j.clicked ? ' (after Shop now).' : '.') + ' New balance ' + (+j.balance_points).toLocaleString('en-US') + ' points.' };
+      f.offer = ''; f.amt = '';
+    }).catch(function (err) { M.msg = { ok: false, text: 'Not uploaded: ' + err.message }; })
+      .then(function () { M.busy = false; return load(true); });
+  });
+  PS.subscribe(function () { var n = offers().length; if (n !== M.offers.length) { M.offers = offers(); if (onPage() && !typing()) X.rerender(); } });
+  load(false);
+  setInterval(function () { if (onPage() && !document.hidden) load(false); }, 5000);
+  window.addEventListener('hashchange', function () { if (onPage()) load(true); });
 })();
 </script>
 </body>
