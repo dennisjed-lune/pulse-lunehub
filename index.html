@@ -3712,16 +3712,16 @@ window.__PS_AUD0 = {"[[{\"op\":\"least\",\"v1\":\"500\",\"v2\":\"\",\"val\":\"Tr
   PS.subscribe(function (s) { applyCampaigns(s); applyExt(s); redraw(); netBar(); });
 })();
 
-/* LuneHub <- Pulse demo API (TECH-10875). Loyalty Programmes -> Members: each wallet customer (WALLET-...) who redeemed
-   through Pulse is a member. The ledger starts from the wallet's opening balance; each Cosmo Points order is a
+/* LuneHub <- demo redemption API (TECH-10875, TECH-10886). Loyalty Programmes -> Members: each wallet customer (WALLET-...) who redeemed
+   through the cosmo Edge Function is a member. The ledger starts from the wallet's opening balance; each Cosmo Points order is a
    Points redemption row, and a failed one is followed by its reversal. Refreshes every 5 seconds while Members is open.
-   Pulse base URL: ?demoApi=https://... once (saved in this browser, shared with the wallet on the same site), ?demoApi= to clear,
+   API base URL: ?demoApi=https://... once (saved in this browser, shared with the wallet on the same site), ?demoApi= to clear,
    else DEMO_API below. Empty, or ?offline, keeps the sample members only. */
 (function () {
   var PS = window.PulseStore, X = window.__LH_EXT;
   if (!PS || PS.offline || !X || !X.MEMBERS || !X.S) return;
-  var DEMO_API = 'https://pulse-dev.lunedata.io';
-  var API_KEY = 'pulse-demo-api', POLL_MS = 5000, START_POINTS = 48350;
+  var DEMO_API = 'https://ycdtuebjuczbgizlergv.supabase.co/functions/v1/cosmo';   // Supabase Edge Function in front of the Cosmo Points sandbox (TECH-10886)
+  var API_KEY = 'pulse-demo-api-v2', POLL_MS = 5000, START_POINTS = 48350;
   var store = {
     get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set: function (k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
