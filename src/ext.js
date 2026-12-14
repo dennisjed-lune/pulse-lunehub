@@ -328,7 +328,8 @@ function service() {
     const types = [['tx', 'Transaction ID', 1], ['customer', 'Customer reference', 1], ['merchant', 'Merchant', 1], ['campaign', 'Campaign', 1], ['entry', 'Cashback entry ID', 0]].filter((t) => t[2] || P());
     b += card('Find the Disputed Purchase', '', tagB('CL-9.1 CL-9.5 CL-9.16') + (P() ? tagP('CL-9.5') : ''),
       `<form data-form="svc" class="grid grid-cols-1 gap-4 lg:grid-cols-4" novalidate>${field('svcType', 'Search by', select('svc.qtype', types.map((t) => [t[0], t[1]]), s.qtype))}<div class="lg:col-span-2">${field('svcQ', 'Value', `<input id="svcQ" data-x="in" data-k="svc.q" class="${INPUT}" value="${esc(s.q)}" autocomplete="off" enterkeyhint="search">`)}</div><div class="flex items-end"><button type="submit" class="${BTN_PRI} w-full">${ic('ph:magnifying-glass', 'size-4')} Search</button></div></form>`);
-    if (!s.found) b += `<div class="${CARD} flex flex-col items-center gap-3 px-6 py-16 text-center">${ic('ph:magnifying-glass', 'size-10 text-grey-80')}<p class="text-base font-semibold text-grey-900">No match for “${esc(s.q)}”</p><p class="max-w-md text-sm text-grey-200">Try NB-TX-8822-1200 or CUS-7F3A21 in this sample.</p></div>`;
+    if (!s.found && !s.q.trim()) b += `<div class="${CARD} flex flex-col items-center gap-3 px-6 py-16 text-center">${ic('ph:magnifying-glass', 'size-10 text-grey-80')}<p class="text-base font-semibold text-grey-900">Search for a purchase</p><p class="max-w-md text-sm text-grey-200">Try NB-TX-8822-1200 or CUS-7F3A21 in this sample.</p></div>`;
+    else if (!s.found) b += `<div class="${CARD} flex flex-col items-center gap-3 px-6 py-16 text-center">${ic('ph:magnifying-glass', 'size-10 text-grey-80')}<p class="text-base font-semibold text-grey-900">No match for “${esc(s.q)}”</p><p class="max-w-md text-sm text-grey-200">Try NB-TX-8822-1200 or CUS-7F3A21 in this sample.</p></div>`;
     else if (s.pick) {
       const cu = CUSTS[s.cust] || CUSTS['CUS-7F3A21'];
       b += card('Choose the Purchase', `${cu.id}, enrolled ${cu.since}`, tagB('CL-9.1 CL-10.22'),
@@ -668,7 +669,7 @@ function campOps() {
 }
 
 /* ---------- Routing into the LuneHub shell ---------- */
-const PAGES = { '/pulse/cashback': ['Cashback & Settlement', settle], '/pulse/customer-service': ['Customer Service', service], '/pulse/reports': ['Campaign Analytics', reports], '/pulse/programme': ['Loyalty Programme', programme], '/pulse/ranking': ['Ranking & Testing', ranking], '/pulse/campaign-ops': ['Campaign Operations', campOps], '/pulse/affiliate-manager': ['Affiliate Manager', () => affiliatePage()], '/pulse/affiliate-analytics': ['Affiliate Analytics', () => affAnalytics()], '/pulse/redemption-catalogue': ['Redemption Catalogue', () => redemptionPage()] };
+const PAGES = { '/pulse/cashback': ['Cashback & Settlement', settle], '/pulse/customer-service': ['Customer Service', service], '/pulse/reports': ['Campaign Analytics', reports], '/pulse/programme': ['Loyalty Programme', programme], '/pulse/ranking': ['Ranking & Testing', ranking], '/pulse/campaign-ops': ['Campaign Operations', campOps], '/pulse/affiliate-manager': ['Affiliate Manager', () => affiliatePage()], '/pulse/affiliate-analytics': ['Affiliate Analytics', () => affAnalytics()], '/pulse/redemption-catalogue': ['Redemption Catalogue', () => redemptionPage()], '/pulse/redemption-analytics': ['Redemption Analytics', () => redemptionAnalytics()] };
 const orig = { match: H.match, render: H.render.bind(H), after: H.after.bind(H) };
 let last = null;
 H.match = (p) => !!PAGES[p] || orig.match(p);
@@ -1127,32 +1128,102 @@ const rcoItem = (o) => {
 const rcoRows = () => {
   const f = S.rco, q = f.q.trim().toLowerCase();
   return (window.__LH_RC_ORDERS || []).filter((o) => (!f.sup || o.supplier === f.sup) && (!f.st || (RCO_ST[o.status] || [''])[0] === f.st)
-    && (!q || [o.reference_number, o.customer_ref, o.cosmo_transaction_id, rcoItem(o)].some((v) => String(v || '').toLowerCase().includes(q))));
+    && (!q || [o.reference_number, o.customer_ref, o.cosmo_transaction_id].some((v) => String(v || '').toLowerCase().includes(q))));
 };
-const rcoPanel = () => {
+const rcoPanel = () => {   // the same view as Pulse Admin -> Redemption Catalogue -> Orders
   const all = window.__LH_RC_ORDERS, f = S.rco;
-  if (!all) return card('Orders', '', '', `<div class="px-6 py-16 text-center"><p class="text-base font-semibold text-grey-900">Loading orders</p></div>`, false);
-  const rows = rcoRows(), per = 25, pages = Math.max(1, Math.ceil(rows.length / per));
+  if (!all) return card('Redemption Orders', '', '', `<div class="px-6 py-16 text-center"><p class="text-base font-semibold text-grey-900">Loading orders</p></div>`, false);
+  const rows = rcoRows(), per = 12, pages = Math.max(1, Math.ceil(rows.length / per));
   if (f.page > pages) f.page = pages;
   const from = (f.page - 1) * per, page = rows.slice(from, from + per);
-  const done = all.filter((o) => o.status === 'completed'), open = all.filter((o) => ['pending', 'submitting', 'unknown'].includes(o.status));
-  const k = KPIS([kpi('Orders', 'ph:receipt', nf(all.length), 'All suppliers'), kpi('Points Redeemed', 'ph:coins', nf(all.filter((o) => o.status !== 'failed').reduce((t, o) => t + o.debit_points, 0)), 'Failed orders excluded'),
-    kpi('Fulfilled', 'ph:check-circle', nf(done.length), all.length ? Math.round(done.length / all.length * 100) + '% of orders' : ''), kpi('Waiting or Failed', 'ph:warning-circle', nf(open.length + all.filter((o) => o.status === 'failed').length), nf(open.length) + ' waiting')]);
+  const cnt = (st) => rows.filter((o) => (RCO_ST[o.status] || [''])[0] === st).length;
+  const k = KPIS([kpi('Orders', 'ph:receipt', nf(rows.length), 'Matching the filters'), kpi('Fulfilled', 'ph:check-circle', nf(cnt('Fulfilled')), 'The customer has the reward'),
+    kpi('In Progress', 'ph:hourglass', nf(cnt('Placed') + cnt('Reserved')), 'Placed or reserved'),
+    kpi('Points Debited', 'ph:coins', nf(rows.filter((o) => o.status !== 'failed').reduce((t, o) => t + o.debit_points, 0)), 'Orders that still hold a debit')]);
   const controls = `<div class="flex flex-wrap items-end gap-3 px-6">
-    <div style="min-width:18rem">${field('rcoQ', 'Search order', `<input id="rcoQ" data-x="in" data-k="rco.q" class="${INPUT}" value="${esc(f.q)}" autocomplete="off" enterkeyhint="search" placeholder="Order, customer or supplier reference">`)}</div>
-    <div class="w-44">${field('rco.sup', 'Supplier', select('rco.sup', [['', 'All suppliers'], ['cosmo', 'Cosmo Points'], ['yougotagift', 'YouGotaGift']], f.sup))}</div>
-    <div class="w-40">${field('rco.st', 'Status', select('rco.st', [['', 'All statuses'], ['Placed', 'Placed'], ['Reserved', 'Reserved'], ['Fulfilled', 'Fulfilled'], ['Failed', 'Failed']], f.st))}</div>
-    ${f.q || f.sup || f.st ? `<div class="pb-0.5"><button type="button" data-x="rcoclear" class="${BTN_OUT} h-9 px-3">Clear filters</button></div>` : ''}</div>`;
-  const body = page.map((o) => { const st = RCO_ST[o.status] || ['Placed', 'info']; return { cells: [
-    `<span class="flex flex-col"><span class="text-sm font-semibold text-grey-900">${esc(String(o.reference_number).split('-').slice(0, 3).join('-'))}</span><span class="text-xs font-medium text-grey-400">${new Date(o.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></span>`,
-    esc(o.customer_ref), badge(o.supplier === 'yougotagift' ? 'YouGotaGift' : 'Cosmo Points', 'info'), esc(rcoItem(o)),
-    `<span class="font-semibold text-grey-900">${nf(o.debit_points)}</span>`, `AED ${nf(o.debit_value_subunits / 100)}`, badge(st[0], st[1]),
-    `<span class="text-xs font-medium text-grey-600">${esc(o.status === 'failed' ? (o.error_message || 'Not issued') + '. Points returned' : o.cosmo_transaction_id || '–')}</span>`] }; });
-  const empty = `<div class="px-6 py-16 text-center"><p class="text-base font-semibold text-grey-900">${all.length ? 'No order matches' : 'No orders yet'}</p>${all.length ? '<p class="text-sm font-medium text-grey-200">Change the search or the filters.</p>' : ''}</div>`;
+    <div style="min-width:22rem;flex:1 1 22rem">${field('rcoQ', 'Search', `<input id="rcoQ" data-x="in" data-k="rco.q" class="${INPUT}" value="${esc(f.q)}" autocomplete="off" enterkeyhint="search" placeholder="Search customer, order reference or reward reference">`)}</div>
+    <div class="w-48">${field('rco.sup', 'Supplier', select('rco.sup', [['', 'All'], ['cosmo', 'Cosmo Points'], ['yougotagift', 'YouGotaGift']], f.sup))}</div>
+    <div class="w-40">${field('rco.st', 'State', select('rco.st', [['', 'All'], ['Placed', 'Placed'], ['Reserved', 'Reserved'], ['Fulfilled', 'Fulfilled'], ['Failed', 'Failed']], f.st))}</div>
+    <div class="pb-0.5"><button type="button" data-x="rcoclear" class="${BTN_OUT} h-9 px-3">Reset filters</button></div></div>`;
+  const sku = (o) => {
+    if (o.supplier !== 'yougotagift') return o.cosmo_program_id;
+    const name = rcoItem(o).split(' · ')[0].toLowerCase(), it = (S.rcItems || []).find((x) => x.sup === 'YouGotaGift' && x.cur === 'AED' && x.val === +o.destination_points && x.name.toLowerCase() === name);
+    return it ? it.sku : o.cosmo_program_id;
+  };
+  const reason = (o) => {
+    if (o.status === 'completed') return o.supplier === 'yougotagift' ? 'YouGotaGift issued the gift card code.' : `Cosmo issued ${nf(o.cosmo_total_points || o.destination_points)} ${RCO_UNIT[o.partner_key] || 'points'}.`;
+    if (o.status === 'failed') return (o.error_message || 'Not issued') + '. The points went back.';
+    if (o.status === 'unknown') return `Cosmo has not confirmed the transfer after ${nf(o.attempts)} tries. The points stay held until it does.`;
+    if (o.status === 'submitting') return 'Sent to Cosmo. Waiting for its answer.';
+    return 'Queued for Cosmo.';
+  };
+  const two = (a, b) => `<span class="flex flex-col"><span class="text-sm font-semibold text-grey-900">${a}</span><span class="text-xs font-medium text-grey-400">${b}</span></span>`;
+  const body = page.map((o) => { const st = RCO_ST[o.status] || ['Placed', 'info'], bank = o.bank_name || 'Nova Bank'; return { cells: [
+    `<span class="text-sm font-semibold text-grey-900 whitespace-nowrap">${esc(String(o.reference_number).split('-').slice(0, 3).join('-'))}</span>`,
+    `<span class="whitespace-nowrap">${new Date(o.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>`,
+    esc(o.customer_ref), two(esc(bank), esc(bank === 'Nova Bank' ? 'Nova Rewards' : bank + ' Rewards')),
+    o.supplier === 'yougotagift' ? 'YouGotaGift' : 'Cosmo Points', two(esc(rcoItem(o)), esc(sku(o))),
+    `<span class="font-semibold text-grey-900">${nf(o.debit_points)}</span>`, `AED ${nf(o.debit_value_subunits / 100)}`,
+    `<span class="whitespace-nowrap text-xs font-medium text-grey-600">${esc(o.cosmo_transaction_id || '–')}</span>`,
+    `<span class="flex flex-col gap-1">${badge(st[0], st[1])}<span class="text-xs font-medium text-grey-400" style="min-width:12rem">${esc(reason(o))}</span></span>`] }; });
+  const empty = `<div class="px-6 py-16 text-center"><p class="text-base font-semibold text-grey-900">No orders match these filters.</p></div>`;
   const pgBtn = (to, label, dis) => `<button type="button" data-x="rcopg" data-v="${to}" class="${BTN_OUT} h-9 px-3"${dis ? ' disabled' : ''}>${label}</button>`;
-  const foot = `<div class="border-grey-20 flex flex-wrap items-center justify-between gap-3 border-t bg-white px-4 py-2"><span class="text-primary-300 text-sm font-semibold">${rows.length ? nf(from + 1) + ' to ' + nf(from + page.length) : '0'} of ${nf(rows.length)} orders</span>
+  const foot = `<div class="border-grey-20 flex flex-wrap items-center justify-between gap-3 border-t bg-white px-4 py-2"><span class="text-primary-300 text-sm font-semibold">${rows.length ? 'Showing ' + nf(from + 1) + ' to ' + nf(from + page.length) + ' of ' + nf(rows.length) + ' orders' : 'Showing 0 of 0 orders'}</span>
     <div class="flex items-center gap-2">${pgBtn(f.page - 1, 'Previous', f.page <= 1)}<span class="text-sm font-semibold text-grey-600">Page ${nf(f.page)} of ${nf(pages)}</span>${pgBtn(f.page + 1, 'Next', f.page >= pages)}</div></div>`;
-  return k + card('Orders', '', '', controls + (rows.length ? table(['Order', 'Customer', 'Supplier', 'Item', 'Points debited', 'Money value', 'Status', 'Supplier reference'], body, [4, 5]) : empty) + foot, false);
+  return k + card('Redemption Orders', '', '', controls + (rows.length ? table(['Order', 'Placed', 'Customer', 'Bank and programme', 'Supplier', 'Item', 'Points debited', 'Money value', 'Reward reference', 'State and reason'], body, [6, 7]) : empty) + foot, false);
+};
+/* ---------- Page: Redemption Analytics ----------
+   Real wallet orders only (window.__LH_RC_ORDERS, the same list as Redemption Catalogue -> Orders and Pulse Admin). No sample history. */
+S.ran = { per: 'all' };
+const RAN_PER = [['all', 'All time'], ['30', 'Last 30 days'], ['7', 'Last 7 days']];
+const ranType = (o) => (o.supplier === 'yougotagift' ? 'Gift cards' : 'Airline and hotel transfers');
+const ranItemKey = (o) => {
+  if (o.supplier !== 'yougotagift') return o.partner_name || o.partner_key;
+  const off = window.PulseStore && window.PulseStore.state && window.PulseStore.state.offerById[o.cosmo_program_id];
+  return (off && off.brand ? off.brand.name : o.partner_key) + ' gift card';
+};
+const ranDay = (v) => { const d = new Date(v); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const ranBars = (days, val) => {
+  const W = 760, H = 180, top = 12, bot = 26, max = Math.max(1, ...days.map(val)), bw = W / days.length;
+  const step = Math.max(1, Math.ceil(days.length / 8));
+  const bars = days.map((d, i) => { const h = Math.round((H - top - bot) * val(d) / max), x = i * bw;
+    return `<g><title>${new Date(d.day).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}: ${nf(val(d))} points, ${nf(d.n)} order${d.n === 1 ? '' : 's'}</title>`
+      + `<rect x="${(x + bw * 0.18).toFixed(1)}" y="${H - bot - h}" width="${(bw * 0.64).toFixed(1)}" height="${Math.max(h, val(d) ? 2 : 0)}" rx="3" fill="var(--color-primary-300)"></rect>`
+      + (i % step === 0 ? `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--color-grey-200)">${new Date(d.day).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</text>` : '') + `</g>`; }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Points redeemed by day"><line x1="0" x2="${W}" y1="${H - bot}" y2="${H - bot}" stroke="var(--color-grey-40, #e5e7e8)"></line>`
+    + `<text x="0" y="10" font-size="11" fill="var(--color-grey-200)">${nf(max)} pts</text>${bars}</svg>`;
+};
+const redemptionAnalytics = () => {
+  const all = window.__LH_RC_ORDERS, f = S.ran;
+  const head = `${pageHead('Redemption Analytics', '')}<div>${tabs(f.per, RAN_PER, 'ranper')}</div>`;
+  if (!all) return `<div class="flex flex-col gap-6 pb-8">${head}${card('Redemptions', '', '', `<div class="px-6 py-16 text-center"><p class="text-base font-semibold text-grey-900">Loading orders</p></div>`, false)}</div>`;
+  const now = Date.now(), from = f.per === 'all' ? 0 : now - (+f.per) * 864e5;
+  const rows = all.filter((o) => Date.parse(o.created_at) >= from), ok = rows.filter((o) => o.status !== 'failed');
+  if (!rows.length) return `<div class="flex flex-col gap-6 pb-8">${head}${card('Redemptions', '', '', `<div class="px-6 py-16 text-center"><p class="text-base font-semibold text-grey-900">No redemptions in this period</p><p class="text-sm font-medium text-grey-200">Customers redeem in the wallet, under Redeem.</p></div>`, false)}</div>`;
+  const pts = ok.reduce((t, o) => t + o.debit_points, 0), aed = ok.reduce((t, o) => t + o.debit_value_subunits / 100, 0);
+  const custs = new Set(rows.map((o) => o.customer_ref)).size, done = rows.filter((o) => o.status === 'completed').length;
+  const failed = rows.filter((o) => o.status === 'failed'), waiting = rows.length - done - failed.length;
+  const k = KPIS([kpi('Points Redeemed', 'ph:coins', nf(pts), 'AED ' + nf(aed) + ' value'), kpi('Orders', 'ph:receipt', nf(rows.length), nf(custs) + ' customer' + (custs === 1 ? '' : 's')),
+    kpi('Average Order', 'ph:chart-bar', nf(ok.length ? Math.round(pts / ok.length) : 0) + ' pts', 'AED ' + nf(ok.length ? Math.round(aed / ok.length) : 0)),
+    kpi('Fulfilled', 'ph:check-circle', Math.round(done / rows.length * 100) + '%', nf(waiting) + ' waiting · ' + nf(failed.length) + ' failed')]);
+  // by day: the period, or from the first order (at most 90 days) for all time
+  const first = Math.min(...rows.map((o) => Date.parse(o.created_at)));
+  const start = f.per === 'all' ? Math.max(Math.min(first, now - 29 * 864e5), now - 89 * 864e5) : from;   // at least 30 days, at most 90
+  const days = []; for (let t = new Date(ranDay(start) + 'T00:00:00').getTime(); t <= now; t += 864e5) days.push({ day: ranDay(t), pts: 0, n: 0 });
+  const dIdx = {}; days.forEach((d) => { dIdx[d.day] = d; });
+  ok.forEach((o) => { const d = dIdx[ranDay(o.created_at)]; if (d) { d.pts += o.debit_points; d.n++; } });
+  const chart = card('Points Redeemed by Day', '', '', `<div class="px-6">${ranBars(days, (d) => d.pts)}</div>`);
+  const group = (keyOf) => { const m = {}; rows.forEach((o) => { const g = m[keyOf(o)] = m[keyOf(o)] || { n: 0, pts: 0, aed: 0, cu: new Set(), type: ranType(o) }; g.n++; g.cu.add(o.customer_ref); if (o.status !== 'failed') { g.pts += o.debit_points; g.aed += o.debit_value_subunits / 100; } }); return Object.entries(m).sort((a, b) => b[1].pts - a[1].pts); };
+  const share = (v) => (pts ? Math.round(v / pts * 100) : 0) + '%';
+  const byType = card('By Type', '', '', table(['Type', 'Orders', 'Points', 'Value', 'Share of points'],
+    group(ranType).map(([t, g]) => ({ cells: [esc(t), nf(g.n), `<span class="font-semibold text-grey-900">${nf(g.pts)}</span>`, 'AED ' + nf(g.aed), share(g.pts)] })), [1, 2, 3, 4]), false);
+  const ST = [['Fulfilled', rows.filter((o) => o.status === 'completed'), 'ok'], ['Waiting for the supplier', rows.filter((o) => ['pending', 'submitting', 'unknown'].includes(o.status)), 'warn'], ['Failed, points returned', failed, 'bad']];
+  const reasons = {}; failed.forEach((o) => { const r = o.error_message || 'Not issued'; reasons[r] = (reasons[r] || 0) + 1; });
+  const byStatus = card('Order Status', '', '', table(['Status', 'Orders', 'Points'], ST.map(([l, list, tone]) => ({ cells: [badge(l, tone), nf(list.length), nf(list.reduce((t, o) => t + o.debit_points, 0))] })), [1, 2])
+    + (failed.length ? `<div class="flex flex-col gap-1 px-6 pt-2">${Object.entries(reasons).map(([r, n]) => `<p class="text-sm font-medium text-grey-600">${nf(n)} × ${esc(r)}</p>`).join('')}</div>` : ''), false);
+  const top = card('Top Items', '', '', table(['Item', 'Type', 'Orders', 'Customers', 'Points', 'Value'],
+    group(ranItemKey).slice(0, 10).map(([name, g]) => ({ cells: [`<span class="text-sm font-semibold text-grey-900">${esc(name)}</span>`, esc(g.type), nf(g.n), nf(g.cu.size), nf(g.pts), 'AED ' + nf(g.aed)] })), [2, 3, 4, 5]), false);
+  return `<div class="flex flex-col gap-6 pb-8">${head}${k}${chart}<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">${byType}${byStatus}</div>${top}</div>`;
 };
 const redemptionPage = () => {
   const pg = LH_PROGS.find((x) => x.id === S.rc.pid) || LH_PROGS[0];
@@ -1315,6 +1386,7 @@ document.addEventListener('click', (e) => {
   if (x === 'rcmv') { const [id, dir] = v.split(':'); const it = rcMove(id, dir); if (it) toast(`${it.name} ${it.cur} ${nf(it.val)} is now rank ${nf(it.rk)}.`); }
   if (x === 'rcpg') { S.rcq.page = +v; S.rcq.ask = ''; }
   if (x === 'rctab') S.rc.tab = v;
+  if (x === 'ranper') S.ran.per = v;
   if (x === 'rcopg') S.rco.page = +v;
   if (x === 'rcoclear') Object.assign(S.rco, { q: '', sup: '', st: '', page: 1 });
   if (x === 'rcclear') { Object.assign(S.rcq, { q: '', sup: '', cat: '', mkt: '', st: '', page: 1, ask: '' }); }
@@ -1362,6 +1434,7 @@ document.addEventListener('submit', (e) => {
   if (f.dataset.form === 'exp') { const t = S.rank.t, h = +t.hold; t.err = !t.name.trim() || !t.a.trim() || !t.b.trim() ? 'Enter a name and both versions.' : !(h > 0 && h < 50) ? 'Enter a holdout between 1 and 49%.' : ''; if (!t.err) { S.rank.tests.unshift({ id: 'EXP-0' + (8 + S.rank.tests.length), name: t.name, a: t.a, b: t.b, hold: String(h), status: 'Running', day: 0 }); S.rank.t = { name: '', a: '', b: '', hold: '10', err: '' }; toast('Test started. The holdout group stays the same for the whole test.'); } }
   if (f.dataset.form === 'chg') { const q = S.ops.chg; q.err = !q.value.trim() || !q.from ? 'Enter the new value and the date.' : ''; if (!q.err) { const c = camps().find((y) => String(y.id) === q.camp) || {}; S.ops.chgs.unshift({ id: 'CHG-0' + (31 + S.ops.chgs.length), camp: c.brand + ' · ' + c.name, type: q.type, value: q.value, from: q.from }); q.value = ''; q.from = ''; toast('Sent for approval.'); } }
   if (f.dataset.form === 'mem') { const h = memFind(S.prog.mq); if (h.length) S.prog.mcust = h[0].id; }
+  if (f.dataset.form === 'svc' && !S.svc.q.trim()) { const el = document.getElementById('svcQ'); if (el) el.focus(); return; }
   if (f.dataset.form === 'svc') { const v = S.svc.q.trim().toUpperCase(), tx = TXS.find((t) => t.id === v || t.merchant.toUpperCase() === v || t.camp.toUpperCase() === v); if (CUSTS[v]) S.svc.cust = v; S.svc.found = !!CUSTS[v] || !!tx || v.startsWith('CB-'); S.svc.pick = !!CUSTS[v] || (!!tx && tx.id !== v && TXS.filter((t) => t.merchant.toUpperCase() === v || t.camp.toUpperCase() === v).length > 1); if (tx && !S.svc.pick) S.svc.tx = tx.id; }
   rerender();
   if (f.dataset.form === 'mem') { const el = document.getElementById('memQ'); if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (er) { /* not a text input */ } } }
