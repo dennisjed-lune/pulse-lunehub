@@ -844,7 +844,7 @@ const affiliatePage = () => {
   const body = page.map((a) => ({ attr: `data-req="CL-3.1"`, cells: [
     `<div class="flex items-center gap-3"><div class="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-grey-40 bg-white"><img src="${LOGO_SRC(a.d)}" alt="${esc(a.m)}" class="size-full"></div><span class="text-sm font-semibold text-grey-600">${esc(a.m)} · ${esc(a.name)}</span></div>`,
     badge(a.net, 'info'),
-    `<span data-req="${a.how === 'code' ? 'OM-1.1 OM-4.10' : 'OM-4.1'}">${a.how === 'code' ? 'Promo code' : 'Tracking link'}</span>`,
+    `<span data-req="${a.how === 'code' ? 'OM-1.1 OM-4.10' : 'OM-4.1'}">${a.how === 'code' ? 'Promo code' : 'Tracking link'}${a.link ? '<span class="block text-xs font-medium text-primary-500">Network link live</span>' : ''}</span>`,
     esc(a.reward), badge(a.prog, 'out', 'OM-2.1'), affDate(a.ts),
     `<div class="flex items-center justify-end gap-2"><span class="text-xs font-semibold ${a.on ? 'text-primary-500' : 'text-grey-100'}">${a.on ? 'On' : 'Off'}</span>${SW(a.on, `data-x="affsw" data-v="${a.id}" aria-label="${esc(a.m + ' ' + a.name)}"`)}</div>`] }));
   const empty = `<div class="px-6 py-16 text-center"><p class="text-base font-semibold text-grey-900">No affiliate campaign matches</p><p class="text-sm font-medium text-grey-200">Change the search or the filters.</p></div>`;
