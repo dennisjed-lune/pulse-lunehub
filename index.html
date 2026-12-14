@@ -2059,7 +2059,7 @@ const aanOrder = (a, k, D, j, T) => {
 let aanMemo = { key: '', v: null };
 const aanData = () => {
   const f = S.aan, [D0, D1] = aanSpan(f.range), T = aanToday(), list = aanCamps(), now = Date.now() - new Date().getTimezoneOffset() * 6e4;
-  if (window.__LH_ADM) return window.__LH_ADM.view(f, D0, D1) || { byCamp: [], byDay: [], orders: [] };   // Admitad's reports only, no sample data (TECH-10912)
+  return (window.__LH_ADM && window.__LH_ADM.view(f, D0, D1)) || { byCamp: [], byDay: [], orders: [] };   // Admitad's reports only, never sample data, also before the Admitad loader has started (TECH-10912)
   const key = [D0, D1, Math.floor(now / 36e5), f.camp, f.net, f.how, list.map((a) => a.id).join(',')].join('|');
   if (aanMemo.key === key) return aanMemo.v;
   const byCamp = [], byDay = new Map(), orders = [];
@@ -2128,13 +2128,13 @@ const affAnalytics = () => {
   const pages = Math.max(1, Math.ceil(total / AAN_PER)); if (f.page > pages) f.page = pages;
   const from = (f.page - 1) * AAN_PER, page = rows.slice(from, from + AAN_PER);
   const opt = (k, label, list, w) => `<div style="width:${w}">${field('aan.' + k, label, select('aan.' + k, list, f[k]))}</div>`;
-  const ADM = window.__LH_ADM, admSt = ADM ? ADM.status(D0, D1) : 'live';
-  const campOpts = ADM ? ADM.campaigns(D0, D1) : S.aff.map((a) => [a.id, a.m + ' · ' + a.name]);
+  const ADM = window.__LH_ADM, admSt = ADM ? ADM.status(D0, D1) : 'loading';   // no loader yet: the first render, still loading
+  const campOpts = ADM ? ADM.campaigns(D0, D1) : [];
   if (f.camp && !campOpts.some((c) => c[0] === f.camp)) f.camp = '';
   const dirty = f.range !== '90d' || f.camp || f.net || f.how || f.st;
   const box = `<div class="mx-6 flex flex-col gap-3 rounded-xl bg-grey-10 px-4 py-4">
     <div class="flex flex-wrap items-end gap-3">${opt('range', 'Date range', AAN_RANGES, '12rem')}<p class="pb-2 text-sm font-semibold text-grey-600">${aanD(D0)}${D1 !== D0 ? ' to ' + aanD(D1) : ''}</p></div>
-    <div class="flex flex-wrap items-end gap-3">${opt('camp', 'Campaign', [['', 'All campaigns']].concat(campOpts), '20rem')}${opt('net', 'Network', ADM ? [['', 'All networks'], ['Admitad', 'Admitad']] : [['', 'All networks'], ['Admitad', 'Admitad'], ['TakeAds', 'TakeAds']], '11rem')}${opt('how', 'Type', [['', 'Links and promo codes'], ['link', 'Tracking link'], ['code', 'Promo code']], '13rem')}${f.tab === 'orders' ? opt('st', 'Status', [['', 'All statuses'], ['On hold', 'On hold'], ['Confirmed', 'Confirmed'], ['Declined', 'Declined']], '11rem') : ''}${dirty ? `<div class="pb-0.5"><button type="button" data-x="aanclear" class="${BTN_OUT} h-9 px-3">Reset filter</button></div>` : ''}</div></div>`;
+    <div class="flex flex-wrap items-end gap-3">${opt('camp', 'Campaign', [['', 'All campaigns']].concat(campOpts), '20rem')}${opt('net', 'Network', [['', 'All networks'], ['Admitad', 'Admitad']], '11rem')}${opt('how', 'Type', [['', 'Links and promo codes'], ['link', 'Tracking link'], ['code', 'Promo code']], '13rem')}${f.tab === 'orders' ? opt('st', 'Status', [['', 'All statuses'], ['On hold', 'On hold'], ['Confirmed', 'Confirmed'], ['Declined', 'Declined']], '11rem') : ''}${dirty ? `<div class="pb-0.5"><button type="button" data-x="aanclear" class="${BTN_OUT} h-9 px-3">Reset filter</button></div>` : ''}</div></div>`;
   const empty = admSt === 'loading'
     ? `<div class="flex flex-col items-center gap-3 px-6 py-16 text-center" role="status" aria-live="polite"><span class="lh-spin" aria-hidden="true"></span><p class="text-base font-semibold text-grey-900">Loading Admitad reports…</p><p class="text-sm font-medium text-grey-200">Clicks, orders and commission for the lunedata ad space.</p></div>`
     : admSt === 'error'
@@ -2145,7 +2145,7 @@ const affAnalytics = () => {
   const title = (AAN_TABS.find((t) => t[0] === f.tab) || AAN_TABS[0])[1];
   const panel = card(title, V.sub, `<button type="button" class="${BTN_OUT}" data-x="aanexp"${total ? '' : ' disabled'}>${ic('ph:download-simple', 'size-4')} Export CSV</button>`,
     box + (total ? aanTable(V.cols, page, tot, sk, sd) : empty) + (admSt === 'live' ? foot : ''), false);
-  return `<div class="flex flex-col gap-6 pb-8">${pageHead('Affiliate Analytics', window.__LH_ADM ? window.__LH_ADM.note(D0, D1) : '')}<div>${tabs(f.tab, AAN_TABS, 'aantab')}</div>${panel}</div>`;
+  return `<div class="flex flex-col gap-6 pb-8">${pageHead('Affiliate Analytics', window.__LH_ADM ? window.__LH_ADM.note(D0, D1) : 'Loading live Admitad reports…')}<div>${tabs(f.tab, AAN_TABS, 'aantab')}</div>${panel}</div>`;
 };
 /* Redemption Catalogue (RC-20, RC-21, RC-22, RC-24, RC-25, RC-28).
    A points programme has a redemption catalogue. Lune activates a supplier and a category for the
@@ -4254,7 +4254,7 @@ window.__PS_AUD0 = {"[[],[]]":{"groups":[[1,384],[2,179],[3,57],[4,27],[5,37],[6
 /* Affiliate Analytics <- Admitad (TECH-10898, demo meeting 14 Dec 2026). The cosmo Edge Function reads the publisher API's
    statistics for the lunedata ad space: By Campaign is Admitad's On Programs report, Orders its On Actions report. The money
    columns are Lune's commission from Admitad (shown as "Commission"), converted to AED. Until the function has Admitad
-   credentials, or if Admitad does not answer, the page keeps its sample data and says so. Refreshes every minute on the page. */
+   credentials, or if Admitad does not answer, the page says so and offers Try again; it never shows sample data. Refreshes every minute on the page. */
 (function () {
   var X = window.__LH_EXT;
   if (!X || !X.S || !X.rerender || !X.aanBlank) return;
