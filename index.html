@@ -4089,10 +4089,14 @@ window.__PS_AUD0 = {"[[],[]]":{"groups":[[1,384],[2,179],[3,57],[4,27],[5,37],[6
       .then(function (j) { c.data = j; c.err = ''; }, function (e) { c.err = e.message; console.warn('[Admitad] report not loaded:', e.message); })
       .then(function () { c.busy = false; c.at = Date.now(); c.view = null; if (onPage() && !typing()) X.rerender(); });
   }
-  function campaignFor(id, name) {   // the store's Admitad campaign for the same merchant, for its logo and type; else a plain row
-    var n = String(name || '').toLowerCase();
-    var m = X.S.aff.filter(function (a) { return a.net === 'Admitad' && n.indexOf(String(a.m).toLowerCase()) === 0; })[0];
-    return m ? Object.assign({}, m, { id: 'adm-' + id, name: name, live: true }) : { id: 'adm-' + id, m: name, name: 'Admitad programme ' + id, d: '', net: 'Admitad', how: 'link', pct: 0, live: true };
+  var key = function (v) { return String(v || '').toLowerCase().replace(/[^a-z0-9]/g, ''); };   // "SharafDG" = "Sharaf DG", "Bloomingdales" = "Bloomingdale's"
+  function campaignFor(id, name) {   // the store's campaign for the same merchant, for its logo and type; else the merchant from the programme name
+    var n = key(name);
+    var m = X.S.aff.filter(function (a) { return key(a.m) && n.indexOf(key(a.m)) === 0; })
+      .sort(function (a, b) { return (b.net === 'Admitad') - (a.net === 'Admitad') || key(b.m).length - key(a.m).length; })[0];
+    if (m) return Object.assign({}, m, { id: 'adm-' + id, name: name, net: 'Admitad', live: true });
+    var merchant = String(name || '').split(/ (?:AE|WW|SA|KSA|GCC|MENA|UAE|Many|KW)\b/)[0].trim() || name;
+    return { id: 'adm-' + id, m: merchant, name: name, d: key(merchant) + '.com', net: 'Admitad', how: 'link', pct: 0, live: true };
   }
   function build(j, f) {
     var camps = {}, byCamp = [], orders = [];
