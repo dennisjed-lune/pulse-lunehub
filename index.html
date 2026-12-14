@@ -3749,7 +3749,7 @@ window.__PS_AUD0 = {"[[],[]]":{"groups":[[1,384],[2,179],[3,57],[4,27],[5,37],[6
   }
   function earnText(e) {   // a demo purchase after the wallet activated an offer (TECH-10898)
     return String(e.reference).split('-').slice(0, 3).join('-') + '. ' + e.brand_name + ', ' + e.offer_title + '. Demo purchase of AED ' +
-      n0(e.spend_aed) + ' at ' + (+e.reward_pct) + ' points per AED';
+      n0(e.spend_aed) + ', 1 point per AED';
   }
   function member(id, events) {   // events oldest first: { at, order } or { at, earning }
     var bal = START_POINTS, first = events[0].at;
