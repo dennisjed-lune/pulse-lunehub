@@ -107,7 +107,7 @@ for old, new in req_patches:
 # Decision 10: the bank selects card programmes (CL-3.13), card products by BIN (CL-3.12), or both, before it accepts (CL-11.3).
 po_patches = [
     ("${termTile('ph:identification-card', 'Cap/Cardholder', money(c.cap))}",
-     "<span data-req=\"OM-8.7\">${termTile('ph:identification-card', 'Cap per transaction', money(Math.max(5, Math.round(c.cap * 0.4 / 5) * 5)))}</span><span data-req=\"CL-3.3\">${termTile('ph:identification-card', 'Cap per customer for the campaign', money(c.cap))}</span>"),
+     "<span data-req=\"OM-8.7\">${termTile('ph:identification-card', 'Cap per transaction', money((c.capTx || Math.max(5, Math.round(c.cap * 0.4 / 5) * 5))))}</span><span data-req=\"CL-3.3\">${termTile('ph:identification-card', 'Cap per customer for the campaign', money(c.cap))}</span>"),
     ("(UI.sel[c.id] ||= activeCards().map((x) => x.id))", "(UI.sel[c.id] ||= [])"),
     ("'<p class=\"text-grey-60 text-[13px]\">Select which cardholders can redeem this campaign, based on your card products.</p>'",
      "'<p class=\"text-grey-60 text-[13px]\">Choose the programme for this offer, then what it targets: card programmes, card products by BIN, or both.</p>'"),
