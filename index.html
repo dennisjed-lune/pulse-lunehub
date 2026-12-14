@@ -2461,7 +2461,6 @@ document.addEventListener('submit', (e) => {
 }, true);
 window.__LH_EXT = Object.assign(window.__LH_EXT || {}, { MEMBERS });   // TECH-10875: the pulse-store block adds wallet customers from Pulse
 window.__LH_EXT = Object.assign(window.__LH_EXT || {}, { S, affFiltered, rcFiltered, rerender, SW, RC_ACTIVE, RC_CATS, RC_MKTS, LH_PROGS });   // merge: MEMBERS is added just above (TECH-10875)
-window.__LH_EXT = { S, affFiltered, rcFiltered, rerender, SW, RC_ACTIVE, RC_CATS, RC_MKTS, LH_PROGS };
 })();
 </script>
 <script>/* LuneHub bank portal, Pulse menu only: offline demo rebuild of lunehub.dev.lunedata.io
@@ -3710,7 +3709,8 @@ window.__PS_AUD0 = {"[[],[]]":{"groups":[[1,384],[2,179],[3,57],[4,27],[5,37],[6
 
 /* LuneHub <- demo redemption API (TECH-10875, TECH-10886). Loyalty Programmes -> Members: each wallet customer (WALLET-...) who redeemed
    through the cosmo Edge Function is a member. The ledger starts from the wallet's opening balance; each Cosmo Points order is a
-   Points redemption row, and a failed one is followed by its reversal. Refreshes every 5 seconds while Members is open.
+   Points redemption row, and a failed one is followed by its reversal. Each demo purchase from activating an offer in the wallet
+   is an Earn row (TECH-10898). Refreshes every 5 seconds while Members is open.
    API base URL: ?demoApi=https://... once (saved in this browser, shared with the wallet on the same site), ?demoApi= to clear,
    else DEMO_API below. Empty, or ?offline, keeps the sample members only. */
 (function () {
@@ -3747,11 +3747,21 @@ window.__PS_AUD0 = {"[[],[]]":{"groups":[[1,384],[2,179],[3,57],[4,27],[5,37],[6
     if (o.status === 'failed') return t + '. Not issued';
     return t + '. Waiting for Cosmo';
   }
-  function member(id, orders) {   // orders oldest first
-    var bal = START_POINTS, first = orders[0].created_at;
+  function earnText(e) {   // a demo purchase after the wallet activated an offer (TECH-10898)
+    return String(e.reference).split('-').slice(0, 3).join('-') + '. ' + e.brand_name + ', ' + e.offer_title + '. Demo purchase of AED ' +
+      n0(e.spend_aed) + ' at ' + (+e.reward_pct) + ' points per AED';
+  }
+  function member(id, events) {   // events oldest first: { at, order } or { at, earning }
+    var bal = START_POINTS, first = events[0].at;
     var ledger = [[day(first), day(first), 'Opening balance', 'Balance carried into the wallet demo', START_POINTS, '', bal]];
-    orders.forEach(function (o) {
-      var when = day(o.created_at), done = day(o.finished_at || o.created_at);
+    events.forEach(function (ev) {
+      var when = day(ev.at);
+      if (ev.earning) {
+        bal += ev.earning.points;
+        ledger.push([when, when, 'Earn', earnText(ev.earning), ev.earning.points, 'LAF-113', bal]);
+        return;
+      }
+      var o = ev.order, done = day(o.finished_at || o.created_at);
       bal -= o.debit_points;
       ledger.push([when, when, 'Points redemption', text(o), -o.debit_points, 'LAF-116 LIT-11', bal]);
       if (o.status === 'failed') {
@@ -3770,17 +3780,23 @@ window.__PS_AUD0 = {"[[],[]]":{"groups":[[1,384],[2,179],[3,57],[4,27],[5,37],[6
   function load() {
     if (busy) return;
     busy = true;
-    fetch(base() + '/api/demo/v1/redemption_orders', { cache: 'no-store', headers: { Accept: 'application/json', 'X-Demo-Operator-Key': store.get('pulse-demo-key') || '' } })
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (j) {
-        var orders = j.orders || [];   // every wallet order, whichever bank the wallet is set to (TECH-10886)
-        var next = orders.map(function (o) { return o.id + ':' + o.status; }).join(',');
+    var get = function (path) {
+      return fetch(base() + '/api/demo/v1/' + path, { cache: 'no-store', headers: { Accept: 'application/json' } })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    };
+    Promise.all([get('redemption_orders'), get('earnings').catch(function () { return { earnings: [] }; })])
+      .then(function (res) {
+        var orders = res[0].orders || [], earnings = res[1].earnings || [];   // every wallet customer, whichever bank the wallet is set to (TECH-10886)
+        var next = orders.map(function (o) { return o.id + ':' + o.status; }).join(',') + '|' + earnings.map(function (e) { return e.id; }).join(',');
         if (next === sig) return;
         sig = next;
         Object.keys(MEMBERS).forEach(function (k) { if (MEMBERS[k].psLive) delete MEMBERS[k]; });
-        var by = {};
-        orders.slice().reverse().forEach(function (o) { (by[o.customer_ref] = by[o.customer_ref] || []).push(o); });
-        Object.keys(by).forEach(function (id) { MEMBERS[id] = member(id, by[id]); });
+        var by = {}, add = function (ref, ev) { (by[ref] = by[ref] || []).push(ev); };
+        orders.forEach(function (o) { add(o.customer_ref, { at: o.created_at, order: o }); });
+        earnings.forEach(function (e) { add(e.customer_ref, { at: e.created_at, earning: e }); });
+        Object.keys(by).forEach(function (id) {
+          MEMBERS[id] = member(id, by[id].sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; }));
+        });
         if (onMembers() && !typing() && !document.querySelector('[role="dialog"]')) X.rerender();
       })
       .catch(function (e) { console.warn('[PulseStore] Pulse orders not loaded' + (/403/.test(e.message) ? ' (open once with ?demoKey=<operator key>)' : '') + ':', e.message); })
