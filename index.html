@@ -4111,11 +4111,19 @@ window.__PS_AUD0 = {"[[],[]]":{"groups":[[1,384],[2,179],[3,57],[4,27],[5,37],[6
   function earnText(e) {   // a purchase the bank settled (Transaction Simulation), 1 point per AED (TECH-10898)
     return e.reference + '. ' + e.brand_name + ', ' + e.offer_title + '. Purchase of AED ' + n0(e.spend_aed) + ', 1 point per AED';
   }
-  function member(id, events) {   // events oldest first: { at, order } or { at, earning }
+  function bonusText(w) {   // a mission, streak or badge the bank selected, completed in the wallet (TECH-10898, 016)
+    return w.reference + '. ' + w.rule_type + ' completed: ' + w.rule_name + (w.period && w.period !== 'once' ? ', ' + w.period : '');
+  }
+  function member(id, events) {   // events oldest first: { at, order }, { at, earning } or { at, bonus }
     var bal = START_POINTS, first = events[0].at;
     var ledger = [[day(first), day(first), 'Opening balance', 'Balance carried into the wallet demo', START_POINTS, '', bal]];
     events.forEach(function (ev) {
       var when = day(ev.at);
+      if (ev.bonus) {
+        bal += ev.bonus.points;
+        ledger.push([when, when, 'Bonus', bonusText(ev.bonus), ev.bonus.points, 'LAF-205 LAF-206 LAF-207', bal]);
+        return;
+      }
       if (ev.earning) {
         bal += ev.earning.points;
         ledger.push([when, when, 'Earn', earnText(ev.earning), ev.earning.points, 'LAF-113', bal]);
@@ -4144,16 +4152,17 @@ window.__PS_AUD0 = {"[[],[]]":{"groups":[[1,384],[2,179],[3,57],[4,27],[5,37],[6
       return fetch(base() + '/api/demo/v1/' + path, { cache: 'no-store', headers: { Accept: 'application/json' } })
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
     };
-    Promise.all([get('redemption_orders'), get('earnings').catch(function () { return { earnings: [] }; })])
+    Promise.all([get('redemption_orders'), get('earnings').catch(function () { return { earnings: [] }; }), get('rewards').catch(function () { return { rewards: [] }; })])
       .then(function (res) {
-        var orders = res[0].orders || [], earnings = res[1].earnings || [];   // every wallet customer, whichever bank the wallet is set to (TECH-10886)
-        var next = orders.map(function (o) { return o.id + ':' + o.status; }).join(',') + '|' + earnings.map(function (e) { return e.id + ':' + e.status; }).join(',');
+        var orders = res[0].orders || [], earnings = res[1].earnings || [], rewards = res[2].rewards || [];   // every wallet customer, whichever bank the wallet is set to (TECH-10886)
+        var next = orders.map(function (o) { return o.id + ':' + o.status; }).join(',') + '|' + earnings.map(function (e) { return e.id + ':' + e.status; }).join(',') + '|' + rewards.map(function (w) { return w.id; }).join(',');
         if (next === sig) return;
         sig = next;
         Object.keys(MEMBERS).forEach(function (k) { if (MEMBERS[k].psLive) delete MEMBERS[k]; });
         var by = {}, add = function (ref, ev) { (by[ref] = by[ref] || []).push(ev); };
         orders.forEach(function (o) { add(o.customer_ref, { at: o.created_at, order: o }); });
-        earnings.forEach(function (e) { if (e.status !== 'in_progress') add(e.customer_ref, { at: e.settled_at || e.created_at, earning: e }); });   // In progress: no points yet
+        earnings.forEach(function (e) { if (e.status !== 'in_progress') add(e.customer_ref, { at: e.settled_at || e.created_at, earning: e }); });
+        rewards.forEach(function (w) { add(w.customer_ref, { at: w.created_at, bonus: w }); });   // In progress: no points yet
         Object.keys(by).forEach(function (id) {
           MEMBERS[id] = member(id, by[id].sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; }));
         });
