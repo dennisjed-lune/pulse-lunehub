@@ -2460,7 +2460,7 @@ document.addEventListener('submit', (e) => {
   if (f.dataset.form === 'mem') { const el = document.getElementById('memQ'); if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (er) { /* not a text input */ } } }
 }, true);
 window.__LH_EXT = Object.assign(window.__LH_EXT || {}, { MEMBERS });   // TECH-10875: the pulse-store block adds wallet customers from Pulse
-window.__LH_EXT = { S, affFiltered, rcFiltered, rerender, SW, RC_ACTIVE, RC_CATS, RC_MKTS, LH_PROGS };
+window.__LH_EXT = Object.assign(window.__LH_EXT || {}, { S, affFiltered, rcFiltered, rerender, SW, RC_ACTIVE, RC_CATS, RC_MKTS, LH_PROGS });   // merge: MEMBERS is added just above (TECH-10875)
 })();
 </script>
 <script>/* LuneHub bank portal, Pulse menu only: offline demo rebuild of lunehub.dev.lunedata.io
@@ -3769,7 +3769,7 @@ window.__PS_AUD0 = {"[[{\"op\":\"least\",\"v1\":\"500\",\"v2\":\"\",\"val\":\"Tr
     fetch(base() + '/api/demo/v1/redemption_orders', { cache: 'no-store', headers: { Accept: 'application/json', 'X-Demo-Operator-Key': store.get('pulse-demo-key') || '' } })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (j) {
-        var orders = (j.orders || []).filter(function (o) { return o.bank_name === 'Nova Bank'; });
+        var orders = j.orders || [];   // every wallet order, whichever bank the wallet is set to (TECH-10886)
         var next = orders.map(function (o) { return o.id + ':' + o.status; }).join(',');
         if (next === sig) return;
         sig = next;
