@@ -4104,7 +4104,7 @@ window.__PS_AUD0 = {"[[],[]]":{"groups":[[1,384],[2,179],[3,57],[4,27],[5,37],[6
     if (o.supplier === 'yougotagift' && window.__PS_GIFT_TEXT) return window.__PS_GIFT_TEXT(o);
     var t = shortRef(o.reference_number) + '. ' + n0(o.debit_points) + ' points to ' + (o.partner_name || o.partner_key) + ', ' +
       n0(o.destination_points) + ' ' + unit(o) + ' through Cosmo Points';
-    if (o.status === 'completed') return t + '. Cosmo transaction ' + o.cosmo_transaction_id;
+    if (o.status === 'completed') return t + (o.member_email ? ' for ' + o.member_email : '') + '. Cosmo transaction ' + o.cosmo_transaction_id;   // member email masked by the API
     if (o.status === 'failed') return t + '. Not issued';
     return t + '. Waiting for Cosmo';
   }
