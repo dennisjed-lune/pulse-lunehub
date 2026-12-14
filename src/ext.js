@@ -1085,7 +1085,7 @@ const rcBuild = () => {
 S.rcItems = rcBuild();
 S.rc = { pid: 'nova' };
 S.rco = { q: '', sup: '', st: '', page: 1 };
-S.rcq = { q: '', sup: '', cat: '', mkt: '', st: '', sort: 'rank', page: 1, ask: '' };
+S.rcq = { q: '', sup: '', cat: '', mkt: '', st: '', sort: 'name', page: 1, ask: '' };
 const RC_PER = 25;
 const rcIncluded = () => S.rcItems.filter((x) => x.on).sort((a, b) => a.rk - b.rk);
 const rcReRank = () => rcIncluded().forEach((x, i) => { x.rk = i + 1; });
@@ -1095,7 +1095,7 @@ const rcMove = (id, dir) => {
   const t = L[i].rk; L[i].rk = L[j].rk; L[j].rk = t;
   return L[i];
 };
-const RC_SORTS = [['rank', 'Catalogue order'], ['name', 'Item A to Z'], ['ptsa', 'Points low to high'], ['ptsd', 'Points high to low'], ['sup', 'Supplier and category']];
+const RC_SORTS = [['name', 'Item A to Z'], ['ptsa', 'Points low to high'], ['ptsd', 'Points high to low'], ['sup', 'Supplier and category']];
 const rcFiltered = () => {
   const f = S.rcq, q = f.q.trim().toLowerCase();
   const rows = S.rcItems.filter((x) => (!q || (x.name + ' ' + x.id + ' ' + x.sku).toLowerCase().includes(q))
@@ -1105,7 +1105,7 @@ const rcFiltered = () => {
   const by = { rank: (a, b) => (!!a.on === !!b.on ? (a.on ? a.rk - b.rk : nm(a, b)) : a.on ? -1 : 1),
     name: nm, ptsa: (a, b) => a.pts - b.pts || nm(a, b), ptsd: (a, b) => b.pts - a.pts || nm(a, b),
     sup: (a, b) => a.sup.localeCompare(b.sup) || a.cat.localeCompare(b.cat) || nm(a, b) };
-  return rows.sort(by[f.sort] || by.rank);
+  return rows.sort(by[f.sort] || by.name);
 };
 const rcActiveF = () => { const f = S.rcq; return !!(f.q.trim() || f.sup || f.cat || f.mkt || f.st); };
 const rcScope = () => {
@@ -1214,7 +1214,7 @@ const redemptionPage = () => {
     return `<div class="mx-6 flex flex-col gap-3 rounded-xl border border-warning-200 px-5 py-4" style="background:#fcf1ea66" role="alertdialog" aria-label="Confirm bulk change">
       <p class="text-sm font-bold text-grey-900">${want ? 'Include' : 'Exclude'} ${nf(total)} item${total === 1 ? '' : 's'} in ${esc(pg.name)}?</p>
       <p class="text-sm font-medium text-grey-600">This applies only to the ${nf(total)} item${total === 1 ? '' : 's'} that match your filters now. ${esc(rcScope())}</p>
-      <p class="text-sm font-medium text-grey-600">${nf(chg)} change. ${nf(total - chg)} ${total - chg === 1 ? 'is' : 'are'} already ${want ? 'included' : 'excluded'}. ${want ? 'Included items go last in the catalogue order.' : 'Excluded items lose their rank.'}</p>
+      <p class="text-sm font-medium text-grey-600">${nf(chg)} change. ${nf(total - chg)} ${total - chg === 1 ? 'is' : 'are'} already ${want ? 'included' : 'excluded'}.</p>
       <div class="flex flex-wrap gap-3"><button type="button" data-x="rcbulkok" class="${BTN_PRI}">${want ? 'Include' : 'Exclude'} ${nf(total)} item${total === 1 ? '' : 's'}</button><button type="button" data-x="rcbulkno" class="${BTN_OUT}">Cancel</button></div></div>`;
   })() : '';
   const incCount = incAll;
@@ -1229,17 +1229,14 @@ const redemptionPage = () => {
     `<span class="font-semibold text-grey-900">${nf(x.pts)}</span>`,
     `<span data-req="RC-24">${x.cur} ${nf(x.val)}</span>`,
     badge(x.av, RC_AV[x.av] || 'out', 'RC-22'),
-    `<div class="flex items-center gap-2"><span class="text-xs font-semibold ${x.on ? 'text-primary-500' : 'text-grey-100'}">${x.on ? 'Included' : 'Excluded'}</span>${SW(x.on, `data-x="rcsw" data-v="${x.id}" aria-label="${esc(x.name)} ${x.cur} ${x.val} ${x.mkt}"`)}</div>`,
-    rankCell(x)] }));
+    `<div class="flex items-center gap-2"><span class="text-xs font-semibold ${x.on ? 'text-primary-500' : 'text-grey-100'}">${x.on ? 'Included' : 'Excluded'}</span>${SW(x.on, `data-x="rcsw" data-v="${x.id}" aria-label="${esc(x.name)} ${x.cur} ${x.val} ${x.mkt}"`)}</div>`] }));
   const empty = `<div class="px-6 py-16 text-center"><p class="text-base font-semibold text-grey-900">No catalogue item matches</p><p class="text-sm font-medium text-grey-200">Change the search or the filters.</p></div>`;
   const foot = `<div class="border-grey-20 flex flex-wrap items-center justify-between gap-3 border-t bg-white px-4 py-2" data-req="RC-28">
     <div class="flex items-center gap-3 whitespace-nowrap"><span class="text-primary-500 text-xs leading-4.5 font-bold tracking-tight uppercase">Catalogue items</span><span id="rc-count" class="text-primary-300 text-sm leading-5.25 font-semibold">${total ? nf(from + 1) + ' to ' + nf(from + page.length) : '0'} of ${nf(total)} matching · ${nf(S.rcItems.length)} in total · ${nf(incAll)} included</span></div>
     <div class="flex items-center gap-2">${pgBtn(f.page - 1, 'Previous', f.page <= 1)}<span class="text-sm font-semibold text-grey-600">Page ${nf(f.page)} of ${nf(pages)}</span>${pgBtn(f.page + 1, 'Next', f.page >= pages)}</div></div>`;
-  const rules = `<div class="flex flex-col gap-1 px-6">
-    <p class="text-sm font-medium text-grey-600" data-req="RC-20">An excluded item does not appear to your customers and takes no orders.</p>
-    <p class="text-sm font-medium text-grey-600" data-req="RC-20">Rank sets the order of included items in ${esc(pg.name)} only. The supplier catalogue does not change.</p></div>`;
+  const rules = '';
   const panel = card('Catalogue items', ``, tagB('RC-20 RC-21 RC-28'),
-    controls + rules + bulk + ask + (total ? table(['Item', 'Supplier', 'Category', 'Market', 'Points price', 'Money value', 'Availability', 'Included', 'Rank'], body, [4, 5, 8]) : empty) + foot, false);
+    controls + rules + bulk + ask + (total ? table(['Item', 'Supplier', 'Category', 'Market', 'Points price', 'Money value', 'Availability', 'Included'], body, [4, 5]) : empty) + foot, false);
   return `<div class="flex flex-col gap-6 pb-8">${pageHead('Redemption Catalogue', `${nf(incAll)} of ${nf(S.rcItems.length)} items are included in ${esc(pg.name)}.`, legend())}${pick}${rcContext()}${panel}</div>`;
 };
 /* ---------- Scheduled CLO offers: the bank changes the start date, or takes the offer live now (Dennis, 11 Dec 2026).
