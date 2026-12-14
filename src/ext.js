@@ -107,8 +107,8 @@ const txCell = (tx, decision) => `<span data-req="CL-9.3 CL-10.22">${esc(tx)}<br
 
 /* Settlement totals for each campaign (LAF-171, LAF-183, CL-10.15) and the transaction list on each campaign (CL-9.3, LAF-168, LAF-169, CL-10.22). Sample figures. */
 const seedOf = (id) => [...String(id)].reduce((a, ch) => a + ch.charCodeAt(0), 0);
-/* Same split as Pulse Admin: Nova Bank put its Carrefour and Subway offers into Nova Everyday Cashback. */
-const progOf = (c) => (['Carrefour', 'Subway', 'Lulu', 'Shell'].includes(c.brand) ? 'Nova Everyday Cashback' : 'Nova Rewards');
+/* Nova Bank runs one programme: every offer is in Nova Rewards (014). */
+const progOf = () => 'Nova Rewards';
 const campSettle = () => camps().filter((c) => ['live', 'completed'].includes(c.status)).map((c) => { const t = campTxData(c); return { id: c.id, title: `${c.brand} · ${c.name}`, n: t.q, earned: t.acc, rev: t.rev, hold: t.hold, pay: t.pay }; });   // from the campaign transactions
 /* Reason codes (CL-2.27): one glossary for every table. Label for people, code for files and the API. */
 const REASONS = {
@@ -478,7 +478,7 @@ const TPL_MSG = {
   'No purchase in 90 days': { en: ['We have offers for you', 'Earn {{name}} again at {{merchant}}: {{offer}}.', 'Earn Nova Points again: {{offer}} at {{merchant}}. See it in the Nova app.'], ar: ['لدينا عروض لك', 'اكسب {{name}} مجددًا لدى {{merchant}}: {{offer}}.', 'اكسب نقاط نوفا مجددًا: {{offer}} لدى {{merchant}}. شاهده في تطبيق نوفا.'] },
 };
 /* A bank can have more than one programme (product owner and CTO, 12 Nov 2026). Lune operations sets each one up in Pulse Admin; the bank sees them here. */
-const LH_PROGS = [{ id: 'nova', name: 'Nova Rewards', kind: 'Reward currency: Points', cur: 'points' }, { id: 'everyday', name: 'Nova Everyday Cashback', kind: 'Reward currency: Cashback', cur: 'cash' }];
+const LH_PROGS = [{ id: 'nova', name: 'Nova Rewards', kind: 'Reward currency: Points', cur: 'points' }];
 /* Programme records from the shared store (006). Pulse Admin sets them; this page shows them read only. */
 const SPROG = (pid) => { const PS = window.PulseStore, L = PS && PS.programmesOf ? PS.programmesOf('Nova Bank') : []; return L.find((p) => p.id === (pid === 'everyday' ? 'novaeveryday' : pid)) || null; };
 const PSEED = { nova: { name: 'Nova Rewards', st: 'Live', cur: 'points', mods: { tiers: 1, bonus: 1, game: 1 }, pts: { name: 'Nova Points', earn: '100 points = AED 1', red: '100 points = AED 1', months: 12, order: 'earliest' } }, everyday: { name: 'Nova Everyday Cashback', st: 'Live', cur: 'cash', mods: { tiers: 0, bonus: 0, game: 0 } } };
@@ -780,7 +780,7 @@ const affBuild = () => {
   const r = affRnd(20261113), day = 864e5, t0 = Date.UTC(2026, 10, 12);
   const out = [
     { m: 'Sharaf DG', d: 'sharafdg.com', name: 'Electronics Online', net: 'Admitad', how: 'link', pct: 6, prog: 'Nova Rewards', on: true, cat: 'Electronics', ts: t0 - 3 * day },
-    { m: 'H&M', d: 'hm.com', name: '15% Off With Code', net: 'Admitad', how: 'code', pct: 15, prog: 'Nova Everyday Cashback', on: true, cat: 'Fashion', ts: t0 - 9 * day },
+    { m: 'H&M', d: 'hm.com', name: '15% Off With Code', net: 'Admitad', how: 'code', pct: 15, prog: 'Nova Rewards', on: true, cat: 'Fashion', ts: t0 - 9 * day },
     { m: 'NiceOne', d: 'niceonesa.com', name: '10% Off With Code', net: 'TakeAds', how: 'code', pct: 10, prog: 'Nova Rewards', on: false, cat: 'Beauty', ts: t0 - 16 * day }];
   const pools = AFF_MERCH.map((x) => ({ x, names: (x.names || AFF_BY_CAT[x.cat]).concat(AFF_GEN) }));
   let i = 0;
@@ -792,7 +792,7 @@ const affBuild = () => {
     out.push({ m: p.x.m, d: p.x.d, name, cat: p.x.cat,
       net: r() < 0.62 ? 'Admitad' : 'TakeAds', how: code ? 'code' : 'link',
       pct: code ? [10, 12, 15, 20, 25][Math.floor(r() * 5)] : [3, 4, 5, 6, 7, 8, 10, 12][Math.floor(r() * 8)],
-      prog: r() < 0.5 ? 'Nova Rewards' : 'Nova Everyday Cashback',
+      prog: 'Nova Rewards',
       on: r() < 0.28, ts: t0 - Math.floor(r() * 150 + 2) * day });
   }
   return out.map((a, n) => ({ ...a, id: 'AL-' + (301 + n), reward: a.how === 'code' ? `${a.pct}% off with code` : `${a.pct}% cashback` }));
