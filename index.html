@@ -2326,6 +2326,38 @@ const rcoPanel = () => {   // the same view as Pulse Admin -> Redemption Catalog
     <div class="flex items-center gap-2">${pgBtn(f.page - 1, 'Previous', f.page <= 1)}<span class="text-sm font-semibold text-grey-600">Page ${nf(f.page)} of ${nf(pages)}</span>${pgBtn(f.page + 1, 'Next', f.page >= pages)}</div></div>`;
   return k + card('Orders', '', '', controls + (rows.length ? table(['Order', 'Placed', 'Customer', 'Bank and programme', 'Supplier', 'Item', 'Points debited', 'Money value', 'Reward reference', 'State and reason'], body, [6, 7]) : empty) + foot, false);
 };
+/* ---------- Page: Transaction Simulation (demo only, TECH-10898) ----------
+   Stands in for the bank's transaction feed. A wallet customer who taps Shop now has an In progress purchase; uploading
+   the transaction here with the amount spent settles it at 1 point per AED, and the wallet shows the points within
+   5 seconds. A card-linked offer has no click: its upload makes a settled purchase straight away.
+   Data and actions live in window.__LH_SIM (the demo API block at the end of the file). */
+const simPage = () => {
+  const M = window.__LH_SIM || { earnings: [], customers: [], offers: [], form: { cust: '', offer: '', amt: '' } };
+  const f = M.form, cust = String(f.cust || '').trim().toUpperCase();
+  const open = M.earnings.filter((e) => e.status === 'in_progress' && e.customer_ref === cust);
+  const opt = (v, label) => `<option value="${esc(v)}"${f.offer === v ? ' selected' : ''}>${esc(label)}</option>`;
+  const offers = (open.length ? `<optgroup label="Tapped Shop now, waiting for the bank">${open.map((e) => opt(e.offer_id, e.brand_name + ' · ' + e.offer_title)).join('')}</optgroup>` : '')
+    + `<optgroup label="All offers">${M.offers.map((o) => opt(o.id, o.label)).join('')}</optgroup>`;
+  const form = `<div class="grid items-start gap-4" style="grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))">
+    ${field('simCust', 'Customer', `<input id="simCust" list="simCustList" class="${INPUT}" value="${esc(f.cust)}" placeholder="WALLET-..." autocomplete="off" spellcheck="false"><datalist id="simCustList">${M.customers.map((c) => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join('')}</datalist>`, 'Wallet customers who tapped Shop now or redeemed')}
+    ${field('simOffer', 'Offer', `<select id="simOffer" class="${INPUT} cursor-pointer"><option value="">Choose an offer</option>${offers}</select>`, open.length ? `${nf(open.length)} purchase${open.length === 1 ? '' : 's'} waiting for the bank` : 'Card-linked or affiliate offer')}
+    ${field('simAmt', 'Amount spent (AED)', `<input id="simAmt" type="number" inputmode="numeric" min="1" max="100000" step="1" class="${INPUT}" value="${esc(f.amt)}" placeholder="250">`, '1 point per AED')}
+    <div style="padding-top:1.75rem"><button type="button" id="simGo" class="${BTN_PRI}"${M.busy ? ' disabled' : ''}>${M.busy ? 'Uploading...' : 'Upload transaction'}</button></div></div>`;
+  const msg = M.msg ? `<p class="text-sm font-semibold ${M.msg.ok ? 'text-primary-500' : 'text-error-300'}" role="${M.msg.ok ? 'status' : 'alert'}">${esc(M.msg.text)}</p>` : '';
+  const when = (iso) => iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  const rows = M.earnings.slice(0, 50).map((e) => ({ cells: [
+    esc(when(e.settled_at || e.created_at)), `<span class="font-mono text-xs">${esc(e.customer_ref)}</span>`, esc(e.bank_name), esc(e.brand_name),
+    e.spend_aed == null ? '-' : 'AED ' + nf(e.spend_aed), e.status === 'settled' ? nf(e.points) : '-',
+    e.status === 'settled' ? badge('Settled', 'ok') : badge('In progress', 'warn'),
+    esc(e.source === 'bank_upload' ? 'Bank upload' : e.status === 'settled' ? 'Shop now, then bank upload' : 'Shop now'),
+    `<span class="font-mono text-xs">${esc(e.reference)}</span>`] }));
+  const list = rows.length ? table(['When', 'Customer', 'Bank', 'Merchant', 'Amount', 'Points', 'Status', 'Source', 'Reference'], rows, [4, 5])
+    : `<p class="px-6 text-sm font-medium text-grey-600">${M.ready ? 'No purchases yet. Tap Shop now on an offer in the wallet, or upload a card transaction above.' : (M.err ? esc(M.err) : 'Loading purchases...')}</p>`;
+  return `<div class="flex flex-col gap-6 pb-8">${pageHead('Transaction Simulation', 'Demo environment only. In production, card transactions arrive in the bank\'s transaction feed and affiliate sales come from Admitad.')}
+    ${card('Upload a transaction', 'Settles the customer\'s purchase. The points show in the wallet within 5 seconds.', badge('Demo', 'info'), form + msg)}
+    ${card('Purchases', 'Newest first. Refreshes every 5 seconds.', '', list, false)}</div>`;
+};
+
 const redemptionPage = () => {
   const pg = LH_PROGS.find((x) => x.id === S.rc.pid) || LH_PROGS[0];
   const pick = `<div class="flex flex-wrap items-end gap-3"><div style="min-width:22rem">${field('rc.pid', 'Programme', select('rc.pid', LH_PROGS.map((x) => [x.id, x.name + ' · ' + x.kind]), pg.id))}</div></div>`;
