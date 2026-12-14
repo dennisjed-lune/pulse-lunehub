@@ -126,7 +126,7 @@ for old_lbl, new_lbl in [
     ("${subItem('/pulse/campaign-manager', 'Campaign Manager', r.page !== 'cards')}",
      "${subItem('/pulse/campaign-manager', 'CLO Manager', r.page !== 'cards')}"),
     ("${pageHead('Campaign Manager', 'Review the campaigns Lune sends to your bank, and follow how accepted campaigns perform.')}",
-     "${pageHead('CLO Manager', 'Review the card-linked merchant campaigns Lune sends to your bank, and follow how accepted campaigns perform.')}"),
+     "${pageHead('CLO Manager', '')}"),
     ("Back to Campaign Manager", "Back to CLO Manager"),
     ("'Campaign Details' : 'Campaign Manager'", "'Campaign Details' : 'CLO Manager'"),
 ]:

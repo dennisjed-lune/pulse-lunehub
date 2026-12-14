@@ -575,7 +575,7 @@ const filters = () => {
       ${pop('country', [opt('country', 'all', 'All Countries', S.f.country === 'all'), ...cs.map((c) => opt('country', c, H.COUNTRY[c], S.f.country === c))].join(''), 'right')}</div>
   </div>`;
 };
-const HEAD = (title, sub, right = '') => `<div class="flex items-end justify-between gap-4"><div class="flex flex-col gap-2"><h1 class="text-h1 font-semibold text-grey-900">${title}</h1><p class="text-base font-medium text-grey-100">${sub}</p></div>${right}</div>`;
+const HEAD = (title, sub, right = '') => `<div class="flex items-end justify-between gap-4"><div class="flex flex-col gap-2"><h1 class="text-h1 font-semibold text-grey-900">${title}</h1>${sub ? `<p class="text-base font-medium text-grey-100">${sub}</p>` : ''}</div>${right}</div>`;
 const PAGE = (inner, gap = 'gap-6') => `<div class="h-full w-full"><div class="4xl:max-w-(--breakpoint-4xl) 5xl:max-w-(--breakpoint-5xl) mx-auto flex h-full max-w-(--breakpoint-3xl) flex-col ${gap} p-5">${inner}</div></div>`;
 const back = (href) => `<a href="#${href}" class="inline-flex gap-2 whitespace-nowrap text-sm font-medium shrink-0 cursor-pointer bg-primary-10 size-9 items-center justify-center rounded-full text-grey-900">${ic('ph:caret-left', 'size-6')}<span class="sr-only">Back</span></a>`;
 const kpi = (label, icon, value) => `<div class="border-grey-20 flex h-full min-h-30 w-full flex-col gap-3 overflow-clip rounded-2xl border bg-[linear-gradient(139deg,rgba(10,99,77,0.08),rgba(10,99,77,0.019)),linear-gradient(#fff,#fff)] p-4">
@@ -612,7 +612,7 @@ const pageOverview = () => {
   const used = N - dayStart[d0]; const LIMIT = 1000000; const pct = Math.round((used / LIMIT) * 100);
   const last30 = new Date(H.T0); last30.setDate(last30.getDate() - 30);
   const card = (inner) => `<div class="h-55 lg:flex-1"><div class="relative flex h-full flex-col justify-between rounded bg-white p-5">${inner}</div></div>`;
-  return PAGE(`<div class="flex flex-col gap-6">${HEAD('Overview', 'Your users and transaction volume at a glance.', `<button type="button" class="border-input flex cursor-pointer items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm whitespace-nowrap bg-white w-64">${ic('ph:calendar-blank', 'size-5')}<span>${fD(y0)} - ${fD(H.T0)}</span>${ic('ph:caret-down', 'size-4 opacity-50')}</button>`)}
+  return PAGE(`<div class="flex flex-col gap-6">${HEAD('Overview', '', `<button type="button" class="border-input flex cursor-pointer items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm whitespace-nowrap bg-white w-64">${ic('ph:calendar-blank', 'size-5')}<span>${fD(y0)} - ${fD(H.T0)}</span>${ic('ph:caret-down', 'size-4 opacity-50')}</button>`)}
     <div class="flex flex-col gap-5">
       <div class="flex flex-col gap-5 lg:flex-row">
         ${card(`<div class="flex items-center justify-between"><p class="text-[1.25rem] font-medium">Total Number of Users</p><div class="bg-primary-500/10 rounded-full p-2">${ic('ph:users-three-fill', 'text-primary-500 size-5 shrink-0')}</div></div><div><p class="text-primary-500 text-[2rem] font-bold">${nf(users)}</p></div>`)}
@@ -716,7 +716,7 @@ const pageTransactions = () => {
   const active = Object.values(S.tx.f).filter((v) => v !== '' && v != null && v !== false).length;
   const allSel = q.list.length && q.list.every((i) => S.tx.sel.has(i));
   return `<main class="4xl:max-w-(--breakpoint-4xl) 5xl:max-w-(--breakpoint-5xl) mx-auto h-full max-w-(--breakpoint-3xl) p-5"><div class="flex h-full flex-col gap-6">
-    ${HEAD('Transactions', 'Every card transaction Lune enriched for Nova Bank.')}
+    ${HEAD('Transactions', '')}
     <div class="flex w-full flex-col gap-6">
       <div class="flex items-center justify-between"><div class="flex flex-1 items-center gap-3">
         <div class="relative flex max-w-xs flex-1 items-center"><div class="absolute inset-y-0 left-0 flex items-center justify-center p-2">${ic('ph:magnifying-glass', 'size-4 text-grey-300')}</div><input data-hf="tx.q" value="${esc(S.tx.q)}" type="search" placeholder="Search raw description" class="border-input placeholder:text-muted-foreground flex h-9 w-full min-w-0 rounded-md border px-3 py-1 text-base shadow-2xs outline-hidden md:text-sm bg-white pl-8"></div>
@@ -815,7 +815,7 @@ const patchTx = () => {
 /* ================================================================== DASHBOARD */
 const pageDashboard = () => {
   const a = agg(); const { from, to } = periodRange(S.f.period); const cur = S.f.cur;
-  const head = HEAD('Dashboard', 'Brand and category spend analytics.', filters());
+  const head = HEAD('Dashboard', '', filters());
   const nCat = a.cats.length, nBr = Math.min(30, a.brands.length);
   const metric = S.sa.metric;
   const totalOf = { spend: cpt(a.spend), cust: cpt(a.cust), txns: cpt(a.txns) }[metric];
@@ -906,7 +906,7 @@ const pageBrands = () => {
   rows = sortBy(rows, S.bx.sort);
   const shown = rows.slice(0, S.bx.shown);
   const H6 = 'text-xs font-bold tracking-tight text-grey-100 uppercase';
-  return PAGE(`<div class="flex h-[calc(100vh-2.5rem)] flex-1 flex-col"><div class="mb-6">${HEAD('Brands', 'All enriched brands with filterable metrics.', filters())}</div>
+  return PAGE(`<div class="flex h-[calc(100vh-2.5rem)] flex-1 flex-col"><div class="mb-6">${HEAD('Brands', '', filters())}</div>
     <div class="mb-4 flex items-center justify-between gap-3"><div class="flex flex-1 items-center gap-3">
       <div class="relative flex w-full max-w-xs items-center"><div class="absolute inset-y-0 left-0 flex items-center justify-center p-2">${ic('ph:magnifying-glass', 'size-4 text-grey-300')}</div><input data-hf="bx.q" value="${esc(S.bx.q)}" type="search" placeholder="Search brand" class="border-input placeholder:text-muted-foreground flex h-9 w-full min-w-0 rounded-md border px-3 py-1 text-base shadow-2xs outline-hidden md:text-sm bg-white pl-8"></div>
       <div class="relative"><button type="button" class="inline-flex h-9 w-48 cursor-pointer items-center justify-between gap-2 rounded-md border border-grey-30 bg-white px-3 text-sm font-medium text-grey-600 shadow-2xs" data-h="pop" data-v="bx-cat"><span class="truncate">${S.bx.cat === '' ? 'All Categories' : CATS[+S.bx.cat].name}</span>${ic('ph:caret-down', 'size-4 opacity-50')}</button>
@@ -926,7 +926,7 @@ const pageBrands = () => {
 const pageCategories = () => {
   const a = agg(); const cur = S.f.cur; const rows = sortBy(a.cats, S.cx.sort);
   const H6 = 'text-xs font-bold tracking-tight text-grey-100 uppercase';
-  return PAGE(`<div class="flex h-[calc(100vh-2.5rem)] flex-1 flex-col"><div class="mb-6">${HEAD('Categories', 'All categories with aggregated metrics.', filters())}</div>
+  return PAGE(`<div class="flex h-[calc(100vh-2.5rem)] flex-1 flex-col"><div class="mb-6">${HEAD('Categories', '', filters())}</div>
     <div class="mb-4 flex items-center justify-end gap-3"><div class="relative"><button type="button" class="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-grey-30 bg-white px-3 text-sm font-medium text-grey-600 shadow-2xs" data-h="pop" data-v="cx-sort">${ic('ph:arrows-down-up', 'size-4 text-grey-300')} Sort: ${({ spend: 'Total Spend', txns: 'Transactions', cust: 'Customers' })[S.cx.sort]}${ic('ph:caret-down', 'size-4 opacity-50')}</button>
       ${pop('cx-sort', [['spend', 'Total Spend'], ['txns', 'Transactions'], ['cust', 'Customers']].map(([k, l]) => opt('cx-sort', k, l, S.cx.sort === k)).join(''), 'right')}</div></div>
     <div class="border-grey-20 flex min-h-0 flex-1 flex-col gap-1.5 rounded-xl border bg-white p-3 pb-0">
@@ -1019,7 +1019,7 @@ const pageSettings = (user) => {
   const joined = new Date(H.T0); joined.setDate(joined.getDate() - 142);
   const [first, ...last] = user.name.split(' ');
   return `<main class="4xl:max-w-(--breakpoint-4xl) 5xl:max-w-(--breakpoint-5xl) mx-auto h-full max-w-(--breakpoint-3xl) p-5"><div class="flex h-full flex-col gap-5">
-    ${HEAD('Settings', 'Your organization, team and support contacts.')}
+    ${HEAD('Settings', '')}
     <div class="grid grid-cols-1 gap-6 lg:max-h-140 lg:min-h-116 lg:grid-cols-2">
       <div class="flex overflow-hidden rounded-2xl lg:h-full"><div class="flex w-full flex-col bg-white p-5 rounded-2xl">
         <div class="mb-5 flex flex-col gap-2.5"><h3 class="text-h3 truncate leading-8">nova_bank</h3><p class="text-body-rg truncate leading-5 text-black/60">Nova Bank</p><button type="button" class="inline-flex font-medium cursor-pointer text-t-color-2 h-auto self-start p-0 text-xs leading-5"><span class="underline">Manage your organization</span></button></div>
@@ -2821,7 +2821,7 @@ const pageCampaigns = (r) => {
   const lb = listBody(tab);
   const tabsHtml = TABS.map((t) => `<button type="button" role="tab" data-href="#/pulse/campaign-manager?tab=${t.key}" data-state="${t.key === tab ? 'active' : 'inactive'}" class="${TAB}">${t.label}<span class="inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold ${t.key === tab ? 'bg-primary-500 text-white' : 'bg-grey-20 text-grey-600'}">${tabRows(t.key).length}</span></button>`).join('');
   return shell(r, `<div class="flex h-full flex-col gap-6">
-    ${pageHead('CLO Manager', 'Review the card-linked merchant campaigns Lune sends to your bank, and follow how accepted campaigns perform.')}
+    ${pageHead('CLO Manager', '')}
     <div class="flex items-center justify-between gap-3"><div class="inline-flex h-9 w-fit items-center rounded-lg bg-white" role="tablist">${tabsHtml}</div>${searchBox('Search merchant or campaign', UI.list.q, 'list.q')}</div>
     <div class="border-grey-30 flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border bg-white">
       <div class="min-h-0 flex-1 overflow-y-auto"><table class="w-full caption-bottom text-sm">
@@ -3004,7 +3004,7 @@ const pageCards = (r) => {
   const th = (id, label, extra = '') => `<th class="${TH} cursor-pointer select-none" data-csort="${id}"${({ name: ' data-req="LAF-74"', total: ' data-req="CL-3.12 CL-3.13"', live: ' data-req="CL-3.12 CL-3.13"' })[id] || ''}><span class="inline-flex items-center gap-1">${label}${extra}${sortIcon(sk === id, sd)}</span></th>`;
   const live = DB.cards.filter((k) => !k.archived);
   return shell(r, `<div class="flex h-full flex-col gap-6">
-    ${pageHead('<span data-req="LAF-46 CL-1.5">Card Management</span>', 'Your registered debit and credit card programs.', `<button type="button" data-act="add-card" data-req="LAF-45 CL-1.5" class="${BTN_PRI}">${ic('ph:plus', 'size-4')} Add New Card</button>`)}
+    ${pageHead('<span data-req="LAF-46 CL-1.5">Card Management</span>', '', `<button type="button" data-act="add-card" data-req="LAF-45 CL-1.5" class="${BTN_PRI}">${ic('ph:plus', 'size-4')} Add New Card</button>`)}
     <div class="flex items-center justify-between gap-3">${searchBox('Search card program or BIN', UI.cards.q, 'cards.q')}
       <div class="relative"><button type="button" data-act="net-menu" class="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-grey-30 bg-white px-3 text-sm font-medium text-grey-600 shadow-2xs">${ic('ph:credit-card', 'size-4 text-grey-300')} ${NET_OPTS.find((o) => o[0] === UI.cards.net)[1]} ${ic('ph:caret-down', 'size-4 opacity-50')}</button>
         ${UI.menu === 'net' ? `<div class="h-pop" style="right:0;top:calc(100% + 4px);min-width:180px">${NET_OPTS.map(([v, l]) => `<button type="button" class="h-opt${UI.cards.net === v ? ' on' : ''}" data-act="net" data-net="${v}">${l}${UI.cards.net === v ? ic('ph:check', 'h-tick') : ''}</button>`).join('')}</div>` : ''}</div>
