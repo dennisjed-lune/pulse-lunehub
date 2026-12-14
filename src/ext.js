@@ -317,6 +317,24 @@ const MEMBERS = Object.assign({}, CUSTS, {
   'CUS-68B5D1': { id: 'CUS-68B5D1', tier: 'Base', since: '27 Jan 2026',
     ledger: [['16 Oct', '17 Oct', 'Earn', 'Coffee Planet · Morning Rewards', 360, '', 1010], ['4 Nov', '4 Nov', 'Points redemption', RDM('RD-22110', 500, '500 from 27 Jan'), -500, 'LAF-116 LIT-11', 510]],
     expiry: [['27 Jan 2027', 150], ['16 Oct 2027', 360]] } });
+const memLoaded = () => !!window.__PS_MEMLOADED;   // the wallet ledgers have arrived (Kareem's loader sets it): no flash of sample-only figures
+const memStats = () => {   // per tier, from the member ledgers, the wallet customers included (Dennis, 14 Dec 2026)
+  const bal = (m) => (m.ledger.length ? m.ledger[m.ledger.length - 1][6] : 0), r = SPROG('nova');
+  const now = new Date((window.PulseStore && PulseStore.state && PulseStore.state.today) || Date.now()), mon = ' ' + now.toLocaleDateString('en-GB', { month: 'short' });
+  const T = (r && r.tiers && r.tiers.length ? r.tiers : TIERS.map((t) => ({ name: t[0], up: 0 }))).map((t, i) => ({ name: t.name, up: i ? +t.up || 0 : 0 }));
+  const tierOf = (v) => T.reduce((a, t, i) => (v >= t.up ? i : a), 0);
+  const per = T.map((t) => ({ name: t.name, members: 0, issued: 0, up: 0, down: 0 }));
+  Object.values(MEMBERS).forEach((m) => {
+    const b = bal(m), k = tierOf(Math.max(0, b)); if (b > 0) per[k].members++;   // a member who spent every point still counts for points issued
+    m.ledger.forEach((l, j) => {
+      if (!String(l[0]).endsWith(mon)) return;
+      if (l[2] === 'Earn' || l[2] === 'Bonus') per[k].issued += l[4];
+      if (!j) return; const was = tierOf(m.ledger[j - 1][6]), is = tierOf(l[6]);
+      if (is > was) per[is].up++; else if (is < was) per[is].down++;
+    });
+  });
+  return per;
+};
 const memDemo = () => {   // the wallet customer this browser uses in the demo, else the wallet customer with the most activity
   let w = ''; try { w = localStorage.getItem('pulse-wallet-customer') || ''; } catch (e) { /* storage blocked */ }
   if (MEMBERS[w]) return MEMBERS[w];
@@ -497,7 +515,7 @@ const tiersNow = (pid) => {
   const r = SPROG(pid); if (!r || !r.tiers) return pid === 'nova' ? TIERS : [];
   const u = (v) => (r.cur === 'points' ? nf(v) + ' points' : 'AED ' + nf(v) + ' card spend');   // on the points balance
   return r.tiers.map((t, i) => { const was = pid === 'nova' ? TIERS.find((x) => x[0] === t.name) : null;
-    return [esc(t.name), +t.mult + 'x', i ? [(r.cur === 'points' ? 'A balance of ' : '') + u(t.up)].concat(t.cards && t.cards.length ? ['a ' + t.cards.map(esc).join(' or ') + ' card'] : []).join(', or ') : 'Every customer', was ? was[3] : null]; });
+    return [esc(t.name), +t.mult + 'x', i ? [(r.cur === 'points' ? 'A balance of ' : '') + u(t.up)].concat(t.cards && t.cards.length ? ['a ' + t.cards.map(esc).join(' or ') + ' card'] : []).join(', or ') : 'Every customer', pid === 'nova' ? (memLoaded() ? (memStats()[i] || {}).members || 0 : null) : (was ? was[3] : null)]; });
 };
 const tiersCard = (pid) => card('Tiers', '', tagB('LAF-131 LAF-133 LAF-140') + tagB('LAF-92'),
   table(['Tier', 'Multiplier', 'Qualifies with (any one)', 'Members'], tiersNow(pid).map((t) => ({ attr: 'data-req="LAF-133 LAF-137 LAF-142"', cells: [`<span class="font-semibold text-grey-900">${t[0]}</span>`, t[1], `<span class="whitespace-normal">${t[2]}</span>`, t[3] == null ? '–' : nf(t[3])] })), [3]) + `<p class="flex flex-wrap items-center gap-2 px-6 text-sm font-medium text-grey-600" data-req="LAF-140">Lune manages tiers for your programme. To change a tier, send a written request to Lune. ${tagB('LAF-140')}</p>`, false);
@@ -534,7 +552,8 @@ function programme() {
     const outP = MS.reduce((a, m) => a + Math.max(0, balOf(m)), 0), withBal = MS.filter((m) => balOf(m) > 0).length;
     const issued = MS.reduce((a, m) => a + m.ledger.filter((l) => (l[2] === 'Earn' || l[2] === 'Bonus') && String(l[0]).endsWith(mon)).reduce((x, l) => x + l[4], 0), 0);
     const exp90 = MS.reduce((a, m) => a + (m.expiry || []).filter((e) => { const t = Date.parse(e[0]); return t >= now.getTime() && t <= t90; }).reduce((x, e) => x + e[1], 0), 0);
-    b += KPIS([kpi('Points Outstanding', 'ph:coins-fill', nf(outP), 'Liability ' + aed0(outP / 100), 'LAF-124'), kpi('Members', 'ph:users-three-fill', nf(withBal), 'With a points balance', 'LAF-111'), kpi('Issued This Month', 'ph:seal-check-fill', nf(issued), 'Earned and bonus points', 'LAF-121'), kpi('Expiring in 90 Days', 'ph:hourglass', nf(exp90), 'From the expiry dates', 'LAF-115 LAF-129 LAF-172', 'today')]) + '<span id="lpOverview" hidden></span>';
+    const ok = memLoaded(), v = (x) => (ok ? nf(x) : '–');
+    b += KPIS([kpi('Points Outstanding', 'ph:coins-fill', v(outP), ok ? 'Liability ' + aed0(outP / 100) : 'Loading', 'LAF-124'), kpi('Members', 'ph:users-three-fill', v(withBal), 'With a points balance', 'LAF-111'), kpi('Issued This Month', 'ph:seal-check-fill', v(issued), 'Earned and bonus points', 'LAF-121'), kpi('Expiring in 90 Days', 'ph:hourglass', v(exp90), 'From the expiry dates', 'LAF-115 LAF-129 LAF-172', 'today')]) + '<span id="lpOverview" hidden></span>';
     b += `<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">` + card('Programme', '', tagB('LAF-10 LAF-17'),
       `<div class="grid grid-cols-2 gap-3">${progRows(progRec('nova')).map((x) => `<div class="flex flex-col gap-1 rounded-lg border border-grey-20 px-4 py-3" data-req="${x[2]}"><span class="text-xs font-medium text-grey-400">${x[0]}</span><span class="text-primary-500 text-base font-semibold">${x[1]}</span></div>`).join('')}</div>`)
       + flagsCard(progFlags(progRec('nova'))) + '</div>';
@@ -544,10 +563,10 @@ function programme() {
       `<ol class="flex flex-col gap-2 text-sm font-medium text-grey-600">${[['The tier follows the customer’s points balance.', 'LAF-134'], ['Each tier has one threshold. The tier changes on the day the balance crosses it.', 'LAF-142'], ['A tier can also qualify with a card product. The customer gets the highest tier whose conditions are met.', 'LAF-137'], ['Points come from card transactions. Missions and streaks add bonus points for card transactions and digital engagement.', 'LAF-113 LAF-205'], ['A redemption lowers the balance, so it can move the customer down a tier.', 'LAF-142'], ['Points expire 12 months after they are earned.', 'LAF-138']].map((x) => `<li class="flex flex-wrap items-start gap-2"><span class="flex-1">${x[0]}</span>${x[2] ? tagP(x[1]) : tagB(x[1])}</li>`).join('')}</ol>`)
     ;
     b += card('Tier Reports', '', tagB('LAF-141'),
-      table(['Tier', 'Members', 'Points issued this month'], tiersNow('nova').map((t) => { const k = TIERS.findIndex((x) => x[0] === t[0]); return { cells: [`<span class="font-semibold text-grey-900">${t[0]}</span>`, t[3] == null ? '–' : nf(t[3]), k < 0 ? '–' : nf([612000, 268000, 231000, 74000][k])] }; }), [1, 2]), false);
+      table(['Tier', 'Members', 'Points issued this month'], memStats().map((t) => ({ cells: [`<span class="font-semibold text-grey-900">${esc(t.name)}</span>`, memLoaded() ? nf(t.members) : '–', memLoaded() ? nf(t.issued) : '–'] })), [1, 2]) + '<span id="lpOverview" hidden></span>', false);
     if (P()) {
       b += card('Tier Movement', '', tagP('LAF-141 LAF-143'),
-        table(['Tier', 'Moved up', 'Moved down', 'Extra points from multiplier'], [['Silver', 412, 96, '42,800'], ['Gold', 188, 64, '96,300'], ['Platinum', 41, 12, '58,100']].map((r) => ({ cells: [`<span class="font-semibold text-grey-900">${r[0]}</span>`, nf(r[1]), nf(r[2]), r[3]] })), [1, 2, 3]), false);
+        table(['Tier', 'Moved up to this tier this month', 'Moved down to this tier this month'], memStats().map((t) => ({ cells: [`<span class="font-semibold text-grey-900">${esc(t.name)}</span>`, memLoaded() ? nf(t.up) : '–', memLoaded() ? nf(t.down) : '–'] })), [1, 2]), false);
     }
   } else if (s.tab === 'members') {
     s.mq ||= ''; const cu = MEMBERS[s.mcust] || memDemo(), L = cu.ledger;
