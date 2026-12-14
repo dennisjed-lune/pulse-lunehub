@@ -1076,7 +1076,8 @@ const rcBuild = () => {
   return out;
 };
 S.rcItems = rcBuild();
-S.rc = { pid: 'nova' };
+S.rc = { pid: 'nova', tab: 'items' };
+S.rco = { q: '', sup: '', st: '', page: 1 };
 S.rcq = { q: '', sup: '', cat: '', mkt: '', st: '', sort: 'rank', page: 1, ask: '' };
 const RC_PER = 25;
 const rcIncluded = () => S.rcItems.filter((x) => x.on).sort((a, b) => a.rk - b.rk);
@@ -1112,6 +1113,47 @@ const rcScope = () => {
 const RC_AV = { Available: 'ok', 'Out of stock': 'warn', Suspended: 'out' };
 const rcContext = () => card('Active suppliers and categories', '', tagB('RC-20'),
   table(['Supplier', 'Category', 'Markets', 'Active since'], RC_ACTIVE.map((a) => ({ cells: [badge(a.sup, 'info'), esc(a.cat), `<span data-req="RC-24">${esc(a.mkts)}</span>`, a.since] }))), false);
+/* Redemption orders: every order the wallet placed, Cosmo Points transfers (TECH-10886) and YouGotaGift cards (015).
+   The pulse-store block loads them from the cosmo function into window.__LH_RC_ORDERS, the same list Pulse Admin shows. */
+const RCO_UNIT = { etihad: 'Etihad Guest Miles', airarabia: 'Airewards points', qatar: 'Avios', turkish: 'Miles&Smiles miles', flynas: 'SMILE points', accor: 'Reward points', ihg: 'IHG points' };
+const RCO_ST = { pending: ['Placed', 'info'], submitting: ['Reserved', 'warn'], unknown: ['Reserved', 'warn'], completed: ['Fulfilled', 'ok'], failed: ['Failed', 'bad'] };
+const rcoItem = (o) => {
+  if (o.supplier === 'yougotagift') {
+    const off = window.PulseStore && window.PulseStore.state && window.PulseStore.state.offerById[o.cosmo_program_id];
+    return `${off && off.brand ? off.brand.name : o.partner_key} gift card · AED ${nf(o.destination_points)}`;
+  }
+  return `${o.partner_name || o.partner_key} · ${nf(o.destination_points)} ${RCO_UNIT[o.partner_key] || 'points'}`;
+};
+const rcoRows = () => {
+  const f = S.rco, q = f.q.trim().toLowerCase();
+  return (window.__LH_RC_ORDERS || []).filter((o) => (!f.sup || o.supplier === f.sup) && (!f.st || (RCO_ST[o.status] || [''])[0] === f.st)
+    && (!q || [o.reference_number, o.customer_ref, o.cosmo_transaction_id, rcoItem(o)].some((v) => String(v || '').toLowerCase().includes(q))));
+};
+const rcoPanel = () => {
+  const all = window.__LH_RC_ORDERS, f = S.rco;
+  if (!all) return card('Orders', '', '', `<div class="px-6 py-16 text-center"><p class="text-base font-semibold text-grey-900">Loading orders</p></div>`, false);
+  const rows = rcoRows(), per = 25, pages = Math.max(1, Math.ceil(rows.length / per));
+  if (f.page > pages) f.page = pages;
+  const from = (f.page - 1) * per, page = rows.slice(from, from + per);
+  const done = all.filter((o) => o.status === 'completed'), open = all.filter((o) => ['pending', 'submitting', 'unknown'].includes(o.status));
+  const k = KPIS([kpi('Orders', 'ph:receipt', nf(all.length), 'All suppliers'), kpi('Points Redeemed', 'ph:coins', nf(all.filter((o) => o.status !== 'failed').reduce((t, o) => t + o.debit_points, 0)), 'Failed orders excluded'),
+    kpi('Fulfilled', 'ph:check-circle', nf(done.length), all.length ? Math.round(done.length / all.length * 100) + '% of orders' : ''), kpi('Waiting or Failed', 'ph:warning-circle', nf(open.length + all.filter((o) => o.status === 'failed').length), nf(open.length) + ' waiting')]);
+  const controls = `<div class="flex flex-wrap items-end gap-3 px-6">
+    <div style="min-width:18rem">${field('rcoQ', 'Search order', `<input id="rcoQ" data-x="in" data-k="rco.q" class="${INPUT}" value="${esc(f.q)}" autocomplete="off" enterkeyhint="search" placeholder="Order, customer or supplier reference">`)}</div>
+    <div class="w-44">${field('rco.sup', 'Supplier', select('rco.sup', [['', 'All suppliers'], ['cosmo', 'Cosmo Points'], ['yougotagift', 'YouGotaGift']], f.sup))}</div>
+    <div class="w-40">${field('rco.st', 'Status', select('rco.st', [['', 'All statuses'], ['Placed', 'Placed'], ['Reserved', 'Reserved'], ['Fulfilled', 'Fulfilled'], ['Failed', 'Failed']], f.st))}</div>
+    ${f.q || f.sup || f.st ? `<div class="pb-0.5"><button type="button" data-x="rcoclear" class="${BTN_OUT} h-9 px-3">Clear filters</button></div>` : ''}</div>`;
+  const body = page.map((o) => { const st = RCO_ST[o.status] || ['Placed', 'info']; return { cells: [
+    `<span class="flex flex-col"><span class="text-sm font-semibold text-grey-900">${esc(String(o.reference_number).split('-').slice(0, 3).join('-'))}</span><span class="text-xs font-medium text-grey-400">${new Date(o.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></span>`,
+    esc(o.customer_ref), badge(o.supplier === 'yougotagift' ? 'YouGotaGift' : 'Cosmo Points', 'info'), esc(rcoItem(o)),
+    `<span class="font-semibold text-grey-900">${nf(o.debit_points)}</span>`, `AED ${nf(o.debit_value_subunits / 100)}`, badge(st[0], st[1]),
+    `<span class="text-xs font-medium text-grey-600">${esc(o.status === 'failed' ? (o.error_message || 'Not issued') + '. Points returned' : o.cosmo_transaction_id || '–')}</span>`] }; });
+  const empty = `<div class="px-6 py-16 text-center"><p class="text-base font-semibold text-grey-900">${all.length ? 'No order matches' : 'No orders yet'}</p>${all.length ? '<p class="text-sm font-medium text-grey-200">Change the search or the filters.</p>' : ''}</div>`;
+  const pgBtn = (to, label, dis) => `<button type="button" data-x="rcopg" data-v="${to}" class="${BTN_OUT} h-9 px-3"${dis ? ' disabled' : ''}>${label}</button>`;
+  const foot = `<div class="border-grey-20 flex flex-wrap items-center justify-between gap-3 border-t bg-white px-4 py-2"><span class="text-primary-300 text-sm font-semibold">${rows.length ? nf(from + 1) + ' to ' + nf(from + page.length) : '0'} of ${nf(rows.length)} orders</span>
+    <div class="flex items-center gap-2">${pgBtn(f.page - 1, 'Previous', f.page <= 1)}<span class="text-sm font-semibold text-grey-600">Page ${nf(f.page)} of ${nf(pages)}</span>${pgBtn(f.page + 1, 'Next', f.page >= pages)}</div></div>`;
+  return k + card('Orders', '', '', controls + (rows.length ? table(['Order', 'Customer', 'Supplier', 'Item', 'Points debited', 'Money value', 'Status', 'Supplier reference'], body, [4, 5]) : empty) + foot, false);
+};
 const redemptionPage = () => {
   const pg = LH_PROGS.find((x) => x.id === S.rc.pid) || LH_PROGS[0];
   const pick = `<div class="flex flex-wrap items-end gap-3"><div style="min-width:22rem">${field('rc.pid', 'Programme', select('rc.pid', LH_PROGS.map((x) => [x.id, x.name + ' · ' + x.kind]), pg.id))}</div></div>`;
@@ -1174,7 +1216,9 @@ const redemptionPage = () => {
     <p class="text-sm font-medium text-grey-600" data-req="RC-20">Rank sets the order of included items in ${esc(pg.name)} only. The supplier catalogue does not change.</p></div>`;
   const panel = card('Catalogue items', ``, tagB('RC-20 RC-21 RC-28'),
     controls + rules + bulk + ask + (total ? table(['Item', 'Supplier', 'Category', 'Market', 'Points price', 'Money value', 'Availability', 'Included', 'Rank'], body, [4, 5, 8]) : empty) + foot, false);
-  return `<div class="flex flex-col gap-6 pb-8">${pageHead('Redemption Catalogue', `${nf(incAll)} of ${nf(S.rcItems.length)} items are included in ${esc(pg.name)}.`, legend())}${pick}${rcContext()}${panel}</div>`;
+  const rcTabs = `<div>${tabs(S.rc.tab, [['items', 'Catalogue'], ['orders', 'Orders']], 'rctab')}</div>`;
+  if (S.rc.tab === 'orders') return `<div class="flex flex-col gap-6 pb-8">${pageHead('Redemption Catalogue', '', legend())}${pick}${rcTabs}${rcoPanel()}</div>`;
+  return `<div class="flex flex-col gap-6 pb-8">${pageHead('Redemption Catalogue', `${nf(incAll)} of ${nf(S.rcItems.length)} items are included in ${esc(pg.name)}.`, legend())}${pick}${rcTabs}${rcContext()}${panel}</div>`;
 };
 /* ---------- Scheduled CLO offers: the bank changes the start date, or takes the offer live now (Dennis, 11 Dec 2026).
    Only for an offer the bank accepted that is not live yet. The start date is the bank's own (the shared store keeps one per bank). ---------- */
@@ -1270,6 +1314,9 @@ document.addEventListener('click', (e) => {
   if (x === 'rcsw') { const it = S.rcItems.find((y) => y.id === v); it.on = !it.on; it.rk = it.on ? 1e9 : 0; rcReRank(); toast(`${it.name} ${it.cur} ${nf(it.val)} is ${it.on ? 'included. Customers see it in your catalogue.' : 'excluded. Customers no longer see it.'}`); }
   if (x === 'rcmv') { const [id, dir] = v.split(':'); const it = rcMove(id, dir); if (it) toast(`${it.name} ${it.cur} ${nf(it.val)} is now rank ${nf(it.rk)}.`); }
   if (x === 'rcpg') { S.rcq.page = +v; S.rcq.ask = ''; }
+  if (x === 'rctab') S.rc.tab = v;
+  if (x === 'rcopg') S.rco.page = +v;
+  if (x === 'rcoclear') Object.assign(S.rco, { q: '', sup: '', st: '', page: 1 });
   if (x === 'rcclear') { Object.assign(S.rcq, { q: '', sup: '', cat: '', mkt: '', st: '', page: 1, ask: '' }); }
   if (x === 'rcbulk') S.rcq.ask = v;
   if (x === 'rcbulkno') S.rcq.ask = '';
@@ -1295,12 +1342,14 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.
 document.addEventListener('input', (e) => { const t = e.target; if (!t.dataset || t.dataset.x !== 'in') return; setPath(t.dataset.k, t.value);
   if (t.dataset.k === 'prog.mq') { rerender(); const el = document.getElementById('memQ'); if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (er) { /* not a text input */ } } }
   if (t.dataset.k === 'affq.q') { S.affq.page = 1; S.affq.ask = ''; rerender(); const el = document.getElementById('affQ'); if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (er) { /* not a text input */ } } }
+  if (t.dataset.k === 'rco.q') { S.rco.page = 1; rerender(); const el = document.getElementById('rcoQ'); if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (er) { /* not a text input */ } } }
   if (t.dataset.k === 'rcq.q') { S.rcq.page = 1; S.rcq.ask = ''; rerender(); const el = document.getElementById('rcQ'); if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (er) { /* not a text input */ } } } });
 document.addEventListener('change', (e) => {
   const t = e.target; if (!t.dataset) return;
   if (t.dataset.x === 'in' && t.tagName === 'SELECT') setPath(t.dataset.k, t.value);
   if (t.dataset.x === 'set' && /^affq\./.test(t.dataset.k)) { setPath(t.dataset.k, t.value); S.affq.page = 1; S.affq.ask = ''; rerender(); }
   if (t.dataset.x === 'set' && /^rcq\./.test(t.dataset.k)) { setPath(t.dataset.k, t.value); S.rcq.page = 1; S.rcq.ask = ''; rerender(); }
+  if (t.dataset.x === 'set' && /^rco\./.test(t.dataset.k)) { setPath(t.dataset.k, t.value); S.rco.page = 1; rerender(); }
   if (t.dataset.x === 'set' && /^aan\./.test(t.dataset.k)) { setPath(t.dataset.k, t.value); S.aan.page = 1; rerender(); }
   if (t.dataset.x === 'set' && t.dataset.k === 'rc.pid') { S.rc.pid = t.value; S.rcq.page = 1; S.rcq.ask = ''; rerender(); }
   if (t.dataset.x === 'set') { if (t.dataset.k === 'rep.period') { S.rep.period = +t.value; rerender(); } if (t.dataset.k === 'rep.sel') { S.rep.sel = t.value; rerender(); } if (t.dataset.k === 'prog.pid') { S.prog.pid = t.value; rerender(); } }
