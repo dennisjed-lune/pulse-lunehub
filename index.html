@@ -2346,7 +2346,7 @@ const simPage = () => {
   const offers = (open.length ? `<optgroup label="Tapped Shop now, waiting for the bank">${open.map((e) => opt(e.offer_id, e.brand_name + ' · ' + e.offer_title)).join('')}</optgroup>` : '')
     + `<optgroup label="All offers">${M.offers.map((o) => opt(o.id, o.label)).join('')}</optgroup>`;
   const form = `<div class="grid items-start gap-4" style="grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))">
-    ${field('simCust', 'Customer', `<input id="simCust" list="simCustList" class="${INPUT}" value="${esc(f.cust)}" placeholder="WALLET-..." autocomplete="off" spellcheck="false"><datalist id="simCustList">${M.customers.map((c) => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join('')}</datalist>`, 'Wallet customers who tapped Shop now or redeemed')}
+    ${field('simCust', 'Customer', `<input id="simCust" list="simCustList" class="${INPUT}" value="${esc(f.cust)}" placeholder="WALLET-..." autocomplete="off" spellcheck="false"><datalist id="simCustList">${M.customers.map((c) => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join('')}</datalist>`, 'Wallet customers, newest first')}
     ${field('simOffer', 'Offer', `<select id="simOffer" class="${INPUT} cursor-pointer"><option value="">Choose an offer</option>${offers}</select>`, open.length ? `${nf(open.length)} purchase${open.length === 1 ? '' : 's'} waiting for the bank` : 'Card-linked or affiliate offer')}
     ${field('simAmt', 'Amount spent (AED)', `<input id="simAmt" type="number" inputmode="numeric" min="1" max="100000" step="1" class="${INPUT}" value="${esc(f.amt)}" placeholder="250">`, '1 point per AED')}
     <div style="padding-top:1.75rem"><button type="button" id="simGo" class="${BTN_PRI}"${M.busy ? ' disabled' : ''}>${M.busy ? 'Uploading...' : 'Upload transaction'}</button></div></div>`;
@@ -4203,13 +4203,16 @@ window.__PS_AUD0 = {"[[],[]]":{"groups":[[1,384],[2,179],[3,57],[4,27],[5,37],[6
   }
   var sig = '';
   function load(force) {
-    return Promise.all([call('GET', 'earnings'), call('GET', 'redemption_orders').catch(function () { return { orders: [] }; })]).then(function (res) {
+    return Promise.all([call('GET', 'earnings'), call('GET', 'redemption_orders').catch(function () { return { orders: [] }; }),
+                        call('GET', 'customers').catch(function () { return { customers: null }; })]).then(function (res) {
       var earnings = res[0].earnings || [], orders = res[1].orders || [], seen = {}, customers = [];
       var t = function (iso) { return new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
-      earnings.map(function (e) { return { id: e.customer_ref, bank: e.bank_name, at: e.created_at }; })
-        .concat(orders.map(function (o) { return { id: o.customer_ref, bank: o.bank_name, at: o.created_at }; }))
-        .sort(function (a, b) { return a.at < b.at ? 1 : -1; })
-        .forEach(function (c) { if (seen[c.id]) return; seen[c.id] = 1; customers.push({ id: c.id, label: (c.bank || 'Nova Bank') + ' · last active ' + t(c.at) }); });
+      // every wallet customer, also a new one (?new) who has only the 2 card offers the wallet switched on (TECH-10911)
+      var list = res[2].customers ? res[2].customers.map(function (c) { return { id: c.customer_ref, bank: c.bank_name, at: c.last_at }; })
+        : earnings.map(function (e) { return { id: e.customer_ref, bank: e.bank_name, at: e.created_at }; })
+          .concat(orders.map(function (o) { return { id: o.customer_ref, bank: o.bank_name, at: o.created_at }; }));
+      list.sort(function (a, b) { return a.at < b.at ? 1 : -1; })
+        .forEach(function (c) { if (seen[c.id]) return; seen[c.id] = 1; customers.push({ id: c.id, label: (c.bank ? c.bank + ' · ' : 'New customer · ') + 'last active ' + t(c.at) }); });
       M.earnings = earnings; M.customers = customers; M.offers = offers(); M.ready = true; M.err = '';
       var next = earnings.map(function (e) { return e.id + ':' + e.status; }).join(',') + '|' + customers.length + '|' + M.offers.length;
       if ((force || next !== sig) && onPage() && !typing()) X.rerender();
