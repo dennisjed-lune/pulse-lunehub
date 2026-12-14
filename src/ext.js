@@ -1314,7 +1314,7 @@ document.addEventListener('click', (e) => {
   if (x === 'rtab') S.rep.tab = v;
   if (x === 'ctab') S.svc.ctab = v;
   if (x === 'ptab') S.prog.tab = v;
-  if (x === 'gsel') { const [i, a] = v.split(':'), g = S.game[+i]; g.st = a === 'on' ? 'Selected' : a === 'no' ? 'Declined' : 'Stopped'; toast(a === 'on' ? g.name + ' selected. It goes live on its start date.' : a === 'no' ? g.name + ' declined. Lune is told.' : g.name + ' stopped. Customers keep what they earned.'); }
+  if (x === 'gsel') { const [i, a] = v.split(':'), g = S.game[+i]; g.st = a === 'on' ? 'Selected' : a === 'no' ? 'Declined' : 'Stopped'; if (window.__PS_GSEL) window.__PS_GSEL(g); toast(a === 'on' ? g.name + ' selected. It goes live on its start date.' : a === 'no' ? g.name + ' declined. Lune is told.' : g.name + ' stopped. Customers keep what they earned.'); }
   if (x === 'esel') { const e2 = S.events[+v]; e2[3] = e2[3] ? 0 : 1; toast(e2[0] + (e2[3] ? ' selected.' : ' stopped.')); }
   if (x === 'rktab') S.rank.tab = v;
   if (x === 'otab') S.ops.tab = v;
