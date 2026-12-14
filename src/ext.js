@@ -513,7 +513,7 @@ function programme() {
   const pg = LH_PROGS.find((x) => x.id === s.pid) || LH_PROGS[0];
   const pick = `<div class="flex flex-wrap items-end gap-3"><div style="min-width:18rem">${field('prog.pid', 'Programme', select('prog.pid', LH_PROGS.map((x) => [x.id, x.name + ' · ' + x.kind]), pg.id))}</div><p class="pb-2 text-sm font-medium text-grey-100">${LH_PROGS.length} programmes in your bank. Lune operations sets them up. You see each one here.</p></div>`;
   if (pg.id !== 'nova') {
-    const r2 = progRec(pg.id), T2 = [['overview', 'Overview']].concat(r2.mods.tiers ? [['tiers', 'Tiers']] : [], [['messages', 'Messages']]); if (!T2.some((t) => t[0] === s.tab)) s.tab = 'overview';
+    const r2 = progRec(pg.id), T2 = [['overview', 'Overview']].concat(r2.mods.tiers ? [['tiers', 'Tiers']] : []); if (!T2.some((t) => t[0] === s.tab)) s.tab = 'overview';
     let b2 = '';
     if (s.tab === 'overview') {
       if (pg.id === 'everyday') b2 += KPIS([kpi('Customers Earning', 'ph:users-three-fill', '21,640', 'Last 30 days', 'CL-10.1'), kpi('Live Campaigns', 'ph:seal-percent', '6', 'In this programme', 'LAF-168'), kpi('Cashback This Month', 'ph:coins-fill', aed0(48210), 'Accrued', 'CL-10.15'), kpi('Payable', 'ph:wallet', aed0(31940), 'Past the hold period', 'CL-7.1')]);
@@ -521,15 +521,20 @@ function programme() {
         + flagsCard(progFlags(r2)) + '</div>';
     } else if (s.tab === 'tiers') {
       b2 += tiersCard(pg.id);
-    } else {
+    } else if (s.tab === 'messages') {   // Messages tab removed for the demo (Dennis, 14 Dec 2026)
       b2 += card('Customer Messages', '', tagB('LAF-185 LAF-190'), table(['Event', 'Languages'], [['Cashback earned', 'English, Arabic'], ['Cashback payable', 'English, Arabic'], ['Offer expiring soon', 'English, Arabic']].map((r) => ({ cells: [`<span class="font-semibold text-grey-900">${r[0]}</span>`, r[1]] }))), false);
     }
     return `<div class="flex flex-col gap-6 pb-8">${pageHead('Loyalty Programmes', ``, legend())}${pick}${tabs(s.tab, T2, 'ptab')}${b2}</div>`;
   }
-  const T = [['overview', 'Overview'], ['members', 'Member Points'], ['tiers', 'Tiers'], ['game', 'Missions and Streaks'], ['messages', 'Messages']];
+  const T = [['overview', 'Overview'], ['members', 'Member Points'], ['tiers', 'Tiers'], ['game', 'Missions and Streaks']]; if (!T.some((t) => t[0] === s.tab)) s.tab = 'overview';
   let b = '';
   if (s.tab === 'overview') {
-    b += KPIS([kpi('Points Outstanding', 'ph:coins-fill', '18.4M', 'Liability AED 184,000', 'LAF-124'), kpi('Members', 'ph:users-three-fill', '58,250', 'With a points balance', 'LAF-111'), kpi('Issued This Month', 'ph:seal-check-fill', '2.1M', 'Base, tier and bonus', 'LAF-121'), kpi('Expiring in 90 Days', 'ph:hourglass', '640K', 'Forecast with your method', 'LAF-115 LAF-129 LAF-172', 'today')]);
+    const MS = Object.values(MEMBERS), balOf = (m) => (m.ledger.length ? m.ledger[m.ledger.length - 1][6] : 0);   // the member ledgers, the wallet customers included (Dennis, 14 Dec 2026)
+    const now = new Date((window.PulseStore && PulseStore.state && PulseStore.state.today) || Date.now()), mon = ' ' + now.toLocaleDateString('en-GB', { month: 'short' }), t90 = now.getTime() + 90 * 864e5;
+    const outP = MS.reduce((a, m) => a + Math.max(0, balOf(m)), 0), withBal = MS.filter((m) => balOf(m) > 0).length;
+    const issued = MS.reduce((a, m) => a + m.ledger.filter((l) => (l[2] === 'Earn' || l[2] === 'Bonus') && String(l[0]).endsWith(mon)).reduce((x, l) => x + l[4], 0), 0);
+    const exp90 = MS.reduce((a, m) => a + (m.expiry || []).filter((e) => { const t = Date.parse(e[0]); return t >= now.getTime() && t <= t90; }).reduce((x, e) => x + e[1], 0), 0);
+    b += KPIS([kpi('Points Outstanding', 'ph:coins-fill', nf(outP), 'Liability ' + aed0(outP / 100), 'LAF-124'), kpi('Members', 'ph:users-three-fill', nf(withBal), 'With a points balance', 'LAF-111'), kpi('Issued This Month', 'ph:seal-check-fill', nf(issued), 'Earned and bonus points', 'LAF-121'), kpi('Expiring in 90 Days', 'ph:hourglass', nf(exp90), 'From the expiry dates', 'LAF-115 LAF-129 LAF-172', 'today')]) + '<span id="lpOverview" hidden></span>';
     b += `<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">` + card('Programme', '', tagB('LAF-10 LAF-17'),
       `<div class="grid grid-cols-2 gap-3">${progRows(progRec('nova')).map((x) => `<div class="flex flex-col gap-1 rounded-lg border border-grey-20 px-4 py-3" data-req="${x[2]}"><span class="text-xs font-medium text-grey-400">${x[0]}</span><span class="text-primary-500 text-base font-semibold">${x[1]}</span></div>`).join('')}</div>`)
       + flagsCard(progFlags(progRec('nova'))) + '</div>';
@@ -561,7 +566,7 @@ function programme() {
     b += card('Missions and Streaks', '', tagB('LAF-205 LAF-206') + tagB('LAF-207 LAF-208'),
       table(['Rule', 'Completion criteria', 'Reward', 'Valid', 'Completed', 'Status', ''], g.map((x, i) => ({ attr: `data-req="${x.rows} LAF-208"`, cells: [`<span class="flex flex-col"><span class="font-semibold text-grey-900">${x.name}</span><span class="text-xs font-medium text-grey-400">${x.type}</span></span>`, `<span class="whitespace-normal" style="min-width:12rem;max-width:18rem;display:block">${x.crit}</span>`, `<span class="whitespace-normal" style="display:block;max-width:9rem">${x.reward}</span>`, `<span class="flex flex-col">${x.valid.split(' to ')[0]}<span class="text-xs font-medium text-grey-400">to ${x.valid.split(' to ')[1]}</span></span>`, nf(x.done), badge(x.st, x.st === 'Selected' ? 'ok' : x.st === 'New from Lune' ? 'warn' : 'out'),
         `<div class="flex justify-end gap-2">${x.st === 'Selected' ? `<button type="button" class="${BTN_OUT} h-8 px-3" data-x="gsel" data-v="${i}:off">Stop</button>` : `<button type="button" class="${BTN_PRI} h-8 px-3" data-x="gsel" data-v="${i}:on">Select</button>${x.st === 'New from Lune' ? `<button type="button" class="${BTN_OUT} h-8 px-3" data-x="gsel" data-v="${i}:no">Decline</button>` : ''}`}</div>`] })), [4, 6]) + `<p class="px-6 text-sm font-medium text-grey-600" data-req="LAF-208">For a new rule, ask Lune. A selected rule goes live on its start date.</p>`, false);
-  } else {
+  } else if (s.tab === 'messages') {
     b += card('Customer Messages', '', tagB('LAF-185 LAF-190'),
       table(['Event', 'Languages'], [['Points earned', 'English, Arabic'], ['Points expiring soon', 'English, Arabic'], ['Tier upgrade', 'English, Arabic']].map((r) => ({ cells: [`<span class="font-semibold text-grey-900">${r[0]}</span>`, r[1]] }))) + ``, false);
     b += card('Message Templates', '', tagB('LAF-213 CL-12.4'),
