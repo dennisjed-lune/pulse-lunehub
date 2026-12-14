@@ -4074,7 +4074,7 @@ window.__PS_AUD0 = {"[[],[]]":{"groups":[[1,384],[2,179],[3,57],[4,27],[5,37],[6
   var PS = window.PulseStore, X = window.__LH_EXT;
   if (!PS || PS.offline || !X || !X.MEMBERS || !X.S) return;
   var DEMO_API = 'https://ycdtuebjuczbgizlergv.supabase.co/functions/v1/cosmo';   // Supabase Edge Function in front of the Cosmo Points sandbox (TECH-10886)
-  var API_KEY = 'pulse-demo-api-v2', POLL_MS = 5000, START_POINTS = 48350;
+  var API_KEY = 'pulse-demo-api-v2', POLL_MS = 5000, START_POINTS = 12000;   // every wallet customer starts with 12,000 points (demo review, 14 Dec 2026)
   var store = {
     get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set: function (k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
