@@ -76,7 +76,7 @@ const legend = () => `<div data-legend class="flex flex-wrap items-center gap-2 
 /* ---------- State ---------- */
 const S = {
   settle: { tab: 'runs', filter: 'all', entry: null, schedule: 'daily', path: 'api', rebateFile: true, vff: false, amount: 'settled', currency: 'offer', dcc: 'exclude', merchantConfirm: false,
-    failed: [{ id: 'CB-77120931', cust: 'CUS-88D2B7', amount: 32.4, camp: "McDonald's · Family Weekend Meals", error: 'Card closed', tries: 1, status: 'Retry scheduled' }, { id: 'CB-77120944', cust: 'CUS-2B71F0', amount: 18.0, camp: 'Subway · Fresh Lunch Cashback', error: 'Account blocked', tries: 3, status: 'Needs decision' }, { id: 'CB-77119820', cust: 'CUS-5C0D33', amount: 9.6, camp: 'Carrefour · Weekly Shop', error: 'Timeout at core banking', tries: 2, status: 'Credited on retry' }] },
+    failed: [{ id: 'CB-77120931', cust: 'CUS-88D2B7', amount: 32.4, camp: "Vapiano · Pasta Nights", error: 'Card closed', tries: 1, status: 'Retry scheduled' }, { id: 'CB-77120944', cust: 'CUS-2B71F0', amount: 18.0, camp: 'Maestro Pizza · Fresh Lunch Cashback', error: 'Account blocked', tries: 3, status: 'Needs decision' }, { id: 'CB-77119820', cust: 'CUS-5C0D33', amount: 9.6, camp: 'Grandiose · Weekly Groceries', error: 'Timeout at core banking', tries: 2, status: 'Credited on retry' }] },
   svc: { tab: 'customer', qtype: 'tx', q: 'NB-TX-8822-1200', found: true, cust: 'CUS-7F3A21', tx: 'NB-TX-8822-1200', pick: false, gw: { amt: '', reason: '', err: '' }, gwList: [], role: 'bank',
     alerts: { file: true, run: true, reject: true, settle: false, budget: true } },
   rep: { tab: 'perf', period: 12, sel: 'all' },
@@ -88,13 +88,13 @@ const camps = () => DB().campaigns || [];
 /* ---------- Page: Cashback & Settlement (Build 04) ---------- */
 const RUNS = [['Today', '02:41', 8420.6, 312.4, 7104.2, 'Done', 'Delivered 02:55', 'Received 09:10 · 1,204 credited, 2 failed'], ['Yesterday', '02:38', 8102.1, 290.0, 6980.4, 'Done', 'Delivered 02:51', 'Received 09:02 · 1,188 credited, 1 failed'], ['2 days ago', '06:22', 7955.3, 418.7, 6612.9, 'Late', 'Delivered 06:35', 'Received 10:15 · all credited'], ['3 days ago', '02:35', 7812.0, 260.2, 6540.0, 'Re-run', 'Delivered 02:49', 'Received 09:00 · all credited']];
 const ENTRIES = [
-  { id: 'CB-77121004', type: 'Cashback', tx: 'NB-TX-8812-4471', cust: 'CUS-7F3A21', camp: 'Subway · Fresh Lunch Cashback', amount: 3.75, txAmt: 25, release: 'in 23 days', status: 'In hold' },
-  { id: 'CB-77120876', type: 'Cashback', tx: 'NB-TX-8790-1123', cust: 'CUS-7F3A21', camp: 'Starbucks · Morning Coffee', amount: 18.4, txAmt: 122.67, release: '3 days ago', status: 'Paid' },
+  { id: 'CB-77121004', type: 'Cashback', tx: 'NB-TX-8812-4471', cust: 'CUS-7F3A21', camp: 'Maestro Pizza · Fresh Lunch Cashback', amount: 3.75, txAmt: 25, release: 'in 23 days', status: 'In hold' },
+  { id: 'CB-77120876', type: 'Cashback', tx: 'NB-TX-8790-1123', cust: 'CUS-7F3A21', camp: 'Coffee Planet · Morning Rewards', amount: 18.4, txAmt: 122.67, release: '3 days ago', status: 'Paid' },
   { id: 'CB-77121180', type: 'Points redemption', tx: 'RD-22104', cust: 'CUS-7F3A21', camp: '1,500 points. Lots: 600 from 12 Jan, 900 from 3 Feb', amount: 15, txAmt: 15, release: 'today', status: 'Payable', pts: 1500 },
-  { id: 'CB-77120877', type: 'Reversal', tx: 'NB-TX-8790-1123R', cust: 'CUS-7F3A21', camp: 'Starbucks · Morning Coffee', amount: -18.0, txAmt: -120, release: '–', status: 'Reversed in hold' },
-  { id: 'CB-77120931', type: 'Cashback', tx: 'NB-TX-8801-0042', cust: 'CUS-88D2B7', camp: "McDonald's · Family Weekend Meals", amount: 32.4, txAmt: 324, release: 'yesterday', status: 'Payable' },
-  { id: 'CB-77121110', type: 'Cashback', tx: 'NB-TX-8820-9031', cust: 'CUS-1C9E04', camp: 'Carrefour · Weekly Shop', amount: 47.0, txAmt: 940, release: 'yesterday', status: 'Payable' },
-  { id: 'CB-77121150', type: 'Disqualification', tx: 'NB-TX-8822-1200', cust: 'CUS-40AA19', camp: 'Subway · Fresh Lunch Cashback', amount: 0, txAmt: 18, release: '–', status: 'Not paid', reason: 'below_min_spend' }];
+  { id: 'CB-77120877', type: 'Reversal', tx: 'NB-TX-8790-1123R', cust: 'CUS-7F3A21', camp: 'Coffee Planet · Morning Rewards', amount: -18.0, txAmt: -120, release: '–', status: 'Reversed in hold' },
+  { id: 'CB-77120931', type: 'Cashback', tx: 'NB-TX-8801-0042', cust: 'CUS-88D2B7', camp: "Vapiano · Pasta Nights", amount: 32.4, txAmt: 324, release: 'yesterday', status: 'Payable' },
+  { id: 'CB-77121110', type: 'Cashback', tx: 'NB-TX-8820-9031', cust: 'CUS-1C9E04', camp: 'Grandiose · Weekly Groceries', amount: 47.0, txAmt: 940, release: 'yesterday', status: 'Payable' },
+  { id: 'CB-77121150', type: 'Disqualification', tx: 'NB-TX-8822-1200', cust: 'CUS-40AA19', camp: 'Maestro Pizza · Fresh Lunch Cashback', amount: 0, txAmt: 18, release: '–', status: 'Not paid', reason: 'below_min_spend' }];
 const ESTAT = { 'In hold': 'out', Payable: 'info', Paid: 'ok', 'Credit failed': 'bad', 'Reversed in hold': 'warn', 'Not paid': 'out' };
 
 /* Reward reference (CL-10.22): one reference links the attribution, the merchant transaction, the reward and the redemption.
@@ -270,52 +270,52 @@ function entryTrail(e) {
 
 /* ---------- Page: Customer Service (Build 09) ---------- */
 const TXS = [
-  { id: 'NB-TX-8812-4471', date: '2 days ago', merchant: 'Subway', amount: 25, camp: 'Fresh Lunch Cashback', decision: 'Qualified', cb: 3.75, code: '' },
-  { id: 'NB-TX-8822-1200', date: '6 days ago', merchant: 'Subway', amount: 18, camp: 'Fresh Lunch Cashback', decision: 'Rejected', cb: 0, code: 'below_min_spend' },
-  { id: 'NB-TX-8820-9031', date: '9 days ago', merchant: "McDonald's", amount: 94, camp: 'Family Weekend Meals', decision: 'Rejected', cb: 0, code: 'not_activated' },
-  { id: 'NB-TX-8790-1123', date: '20 days ago', merchant: 'Starbucks', amount: 122.67, camp: 'Morning Coffee', decision: 'Reversed', cb: -18.0, code: 'refund_in_hold' },
-  { id: 'NB-TX-8770-0019', date: '24 days ago', merchant: 'Subway', amount: 41, camp: 'Fresh Lunch Cashback', decision: 'Rejected', cb: 0, code: 'terminal_mismatch' }];
+  { id: 'NB-TX-8812-4471', date: '2 days ago', merchant: 'Maestro Pizza', amount: 45, camp: 'Fresh Lunch Cashback', decision: 'Qualified', cb: 9.00, code: '' },
+  { id: 'NB-TX-8822-1200', date: '6 days ago', merchant: 'Maestro Pizza', amount: 18, camp: 'Fresh Lunch Cashback', decision: 'Rejected', cb: 0, code: 'below_min_spend' },
+  { id: 'NB-TX-8820-9031', date: '9 days ago', merchant: "Vapiano", amount: 94, camp: 'Pasta Nights', decision: 'Rejected', cb: 0, code: 'not_activated' },
+  { id: 'NB-TX-8790-1123', date: '20 days ago', merchant: 'Coffee Planet', amount: 122.67, camp: 'Morning Rewards', decision: 'Reversed', cb: -18.0, code: 'refund_in_hold' },
+  { id: 'NB-TX-8770-0019', date: '24 days ago', merchant: 'Maestro Pizza', amount: 41, camp: 'Fresh Lunch Cashback', decision: 'Rejected', cb: 0, code: 'terminal_mismatch' }];
 const TRACE = {
-  'NB-TX-8822-1200': [[1, 'Merchant matches: Subway', ''], [1, 'Terminal in campaign: TID-33101 (in store)', ''], [1, 'Card product selected: Nova Platinum', ''], [1, 'Inside campaign dates', ''], [1, 'Customer activated the offer', ''], [0, 'Below minimum spend: AED 18.00 of AED 25.00', 'below_min_spend']],
-  'NB-TX-8820-9031': [[1, "Merchant matches: McDonald's", ''], [1, 'Terminal in campaign: TID-21103 (online)', ''], [1, 'Card product selected: Nova Platinum', ''], [1, 'Inside campaign dates', ''], [0, 'Customer did not activate the offer', 'not_activated']],
-  'NB-TX-8812-4471': [[1, 'Merchant matches: Subway', ''], [1, 'Terminal in campaign: TID-33101 (in store)', ''], [1, 'Card product selected: Nova Debit', ''], [1, 'Inside campaign dates', ''], [1, 'Customer activated the offer', ''], [1, 'Above minimum spend AED 25.00', ''], [1, '15% of AED 25.00 = AED 3.75. In hold for 30 days', '']],
+  'NB-TX-8822-1200': [[1, 'Merchant matches: Maestro Pizza', ''], [1, 'Terminal in campaign: TID-33101 (in store)', ''], [1, 'Card product selected: Nova Platinum', ''], [1, 'Inside campaign dates', ''], [1, 'Customer activated the offer', ''], [0, 'Below minimum spend: AED 18.00 of AED 25.00', 'below_min_spend']],
+  'NB-TX-8820-9031': [[1, "Merchant matches: Vapiano", ''], [1, 'Terminal in campaign: TID-21103 (online)', ''], [1, 'Card product selected: Nova Platinum', ''], [1, 'Inside campaign dates', ''], [0, 'Customer did not activate the offer', 'not_activated']],
+  'NB-TX-8812-4471': [[1, 'Merchant matches: Maestro Pizza', ''], [1, 'Terminal in campaign: TID-33101 (in store)', ''], [1, 'Card product selected: Nova Debit', ''], [1, 'Inside campaign dates', ''], [1, 'Customer activated the offer', ''], [1, 'Above minimum spend AED 25.00', ''], [1, '15% of AED 25.00 = AED 3.75. In hold for 30 days', '']],
   'NB-TX-8790-1123': [[1, 'Qualified: AED 18.40 cashback', ''], [0, 'Refund of AED 120.00 inside the hold period', 'refund_in_hold'], [1, 'Reversal entry CB-77120877 for −AED 18.00, linked to the original', '']],
-  'NB-TX-8770-0019': [[1, 'Merchant matches: Subway', ''], [0, 'Terminal not in campaign: TID-33188 (added after acceptance)', 'terminal_mismatch']] };
+  'NB-TX-8770-0019': [[1, 'Merchant matches: Maestro Pizza', ''], [0, 'Terminal not in campaign: TID-33188 (added after acceptance)', 'terminal_mismatch']] };
 /* Sample customers. Ledger rows: transaction date, posting date, type, description, points, tag rows, running balance. */
 const CUSTS = {
   'CUS-7F3A21': { id: 'CUS-7F3A21', tier: 'Silver', since: '14 Feb 2025', consent: ['Nova Bank app', '14 Feb 2025, 09:12', 'CNS-55120'],
-    ledger: [['12 Oct', '13 Oct', 'Earn', 'Starbucks · Morning Coffee', 1840, '', 3840], ['20 Oct', '20 Oct', 'Earn reversed', 'Refund on NB-TX-8790-1123', -1800, 'LAF-117', 2040], ['25 Oct', '25 Oct', 'Points redemption', 'RD-22088. 800 points to AED 8.00 cashback. Lots used: 800 from 12 Jan', -800, 'LAF-116 LIT-11', 1240], ['26 Oct', '26 Oct', 'Redemption reversed', 'RD-22088 cancelled. 800 points back with their original expiry dates', 800, 'LAF-118', 2040], ['3 Nov', '4 Nov', 'Points redemption', 'RD-22104. 1,500 points to AED 15.00 cashback. Lots used: 600 from 12 Jan, 900 from 3 Feb', -1500, 'LAF-116 LIT-11', 540], ['8 Nov', '9 Nov', 'Earn', 'Subway · Fresh Lunch Cashback', 375, '', 915]],
+    ledger: [['12 Oct', '13 Oct', 'Earn', 'Coffee Planet · Morning Rewards', 1840, '', 3840], ['20 Oct', '20 Oct', 'Earn reversed', 'Refund on NB-TX-8790-1123', -1800, 'LAF-117', 2040], ['25 Oct', '25 Oct', 'Points redemption', 'RD-22088. 800 points to AED 8.00 cashback. Lots used: 800 from 12 Jan', -800, 'LAF-116 LIT-11', 1240], ['26 Oct', '26 Oct', 'Redemption reversed', 'RD-22088 cancelled. 800 points back with their original expiry dates', 800, 'LAF-118', 2040], ['3 Nov', '4 Nov', 'Points redemption', 'RD-22104. 1,500 points to AED 15.00 cashback. Lots used: 600 from 12 Jan, 900 from 3 Feb', -1500, 'LAF-116 LIT-11', 540], ['8 Nov', '9 Nov', 'Earn', 'Maestro Pizza · Fresh Lunch Cashback', 375, '', 915]],
     expiry: [['12 Jan 2027', 200], ['3 Feb 2027', 300], ['12 Oct 2027', 40], ['8 Nov 2027', 375]] },
   'CUS-40AA19': { id: 'CUS-40AA19', tier: 'Base', since: '2 Mar 2025', out: '3 Nov 2026', consent: ['Nova Bank app', '2 Mar 2025, 18:40', 'CNS-61877'],
-    ledger: [['14 Sep', '15 Sep', 'Earn', 'Carrefour · Weekly Shop', 940, '', 2410], ['2 Oct', '2 Oct', 'Points redemption', 'RD-21950. 1,000 points to AED 10.00 cashback. Lots used: 1,000 from 20 Mar', -1000, 'LAF-116 LIT-11', 1410]],
+    ledger: [['14 Sep', '15 Sep', 'Earn', 'Grandiose · Weekly Groceries', 940, '', 2410], ['2 Oct', '2 Oct', 'Points redemption', 'RD-21950. 1,000 points to AED 10.00 cashback. Lots used: 1,000 from 20 Mar', -1000, 'LAF-116 LIT-11', 1410]],
     expiry: [['20 Mar 2027', 470], ['14 Sep 2027', 940]] } };
 /* Member Points sample (26 Nov 2026): the member search needs more than 2 records. Customer Service keeps CUSTS.
    Each ledger ends on the balance. The expiry lots add up to the same balance. */
 const RDM = (id, pts, lots) => `${id}. ${pts.toLocaleString('en-US')} points to AED ${(pts / 100).toFixed(2)} cashback. Lots used: ${lots}`;
 const MEMBERS = Object.assign({}, CUSTS, {
   'CUS-91C4E7': { id: 'CUS-91C4E7', tier: 'Gold', since: '3 Jan 2025',
-    ledger: [['5 Oct', '6 Oct', 'Earn', 'Carrefour · Weekly Shop', 2100, '', 14350], ['19 Oct', '20 Oct', 'Earn', 'Starbucks · Morning Coffee', 660, '', 15010], ['2 Nov', '2 Nov', 'Points redemption', RDM('RD-22097', 5000, '5,000 from 9 Dec'), -5000, 'LAF-116 LIT-11', 10010], ['10 Nov', '11 Nov', 'Earn', 'Subway · Fresh Lunch Cashback', 540, '', 10550]],
+    ledger: [['5 Oct', '6 Oct', 'Earn', 'Grandiose · Weekly Groceries', 2100, '', 14350], ['19 Oct', '20 Oct', 'Earn', 'Coffee Planet · Morning Rewards', 660, '', 15010], ['2 Nov', '2 Nov', 'Points redemption', RDM('RD-22097', 5000, '5,000 from 9 Dec'), -5000, 'LAF-116 LIT-11', 10010], ['10 Nov', '11 Nov', 'Earn', 'Maestro Pizza · Fresh Lunch Cashback', 540, '', 10550]],
     expiry: [['9 Dec 2026', 1250], ['22 Apr 2027', 6000], ['5 Oct 2027', 2100], ['19 Oct 2027', 660], ['10 Nov 2027', 540]] },
   'CUS-2B8D05': { id: 'CUS-2B8D05', tier: 'Platinum', since: '21 Jun 2024',
-    ledger: [['28 Sep', '29 Sep', 'Earn', 'Carrefour · Weekly Shop', 3200, '', 44900], ['15 Oct', '16 Oct', 'Earn', 'Starbucks · Morning Coffee', 880, '', 45780], ['1 Nov', '2 Nov', 'Earn', 'Subway · Fresh Lunch Cashback', 720, '', 46500]],
+    ledger: [['28 Sep', '29 Sep', 'Earn', 'Grandiose · Weekly Groceries', 3200, '', 44900], ['15 Oct', '16 Oct', 'Earn', 'Coffee Planet · Morning Rewards', 880, '', 45780], ['1 Nov', '2 Nov', 'Earn', 'Maestro Pizza · Fresh Lunch Cashback', 720, '', 46500]],
     expiry: [['18 Dec 2026', 8200], ['7 Mar 2027', 14500], ['30 Jun 2027', 19000], ['28 Sep 2027', 3200], ['15 Oct 2027', 880], ['1 Nov 2027', 720]] },
   'CUS-5E10B6': { id: 'CUS-5E10B6', tier: 'Base', since: '9 Sep 2025',
-    ledger: [['22 Oct', '23 Oct', 'Earn', 'Subway · Fresh Lunch Cashback', 180, '', 180], ['6 Nov', '7 Nov', 'Earn', 'Starbucks · Morning Coffee', 240, '', 420]],
+    ledger: [['22 Oct', '23 Oct', 'Earn', 'Maestro Pizza · Fresh Lunch Cashback', 180, '', 180], ['6 Nov', '7 Nov', 'Earn', 'Coffee Planet · Morning Rewards', 240, '', 420]],
     expiry: [['22 Oct 2027', 180], ['6 Nov 2027', 240]] },
   'CUS-C7730A': { id: 'CUS-C7730A', tier: 'Silver', since: '30 Nov 2024',
-    ledger: [['30 Sep', '1 Oct', 'Earn', 'Carrefour · Weekly Shop', 1250, '', 6900], ['18 Oct', '18 Oct', 'Points redemption', RDM('RD-22061', 2000, '2,000 from 4 Feb'), -2000, 'LAF-116 LIT-11', 4900], ['5 Nov', '6 Nov', 'Earn', 'Starbucks · Morning Coffee', 500, '', 5400]],
+    ledger: [['30 Sep', '1 Oct', 'Earn', 'Grandiose · Weekly Groceries', 1250, '', 6900], ['18 Oct', '18 Oct', 'Points redemption', RDM('RD-22061', 2000, '2,000 from 4 Feb'), -2000, 'LAF-116 LIT-11', 4900], ['5 Nov', '6 Nov', 'Earn', 'Coffee Planet · Morning Rewards', 500, '', 5400]],
     expiry: [['4 Feb 2027', 1150], ['16 Jul 2027', 2500], ['30 Sep 2027', 1250], ['5 Nov 2027', 500]] },
   'CUS-0D4F92': { id: 'CUS-0D4F92', tier: 'Gold', since: '12 May 2025',
-    ledger: [['3 Oct', '4 Oct', 'Earn', 'Starbucks · Morning Coffee', 900, '', 17300], ['24 Oct', '25 Oct', 'Earn', 'Carrefour · Weekly Shop', 2700, '', 20000], ['27 Oct', '27 Oct', 'Earn reversed', 'Refund on NB-TX-8801-2210', -2700, 'LAF-117', 17300], ['9 Nov', '10 Nov', 'Earn', 'Subway · Fresh Lunch Cashback', 450, '', 17750]],
+    ledger: [['3 Oct', '4 Oct', 'Earn', 'Coffee Planet · Morning Rewards', 900, '', 17300], ['24 Oct', '25 Oct', 'Earn', 'Grandiose · Weekly Groceries', 2700, '', 20000], ['27 Oct', '27 Oct', 'Earn reversed', 'Refund on NB-TX-8801-2210', -2700, 'LAF-117', 17300], ['9 Nov', '10 Nov', 'Earn', 'Maestro Pizza · Fresh Lunch Cashback', 450, '', 17750]],
     expiry: [['12 May 2027', 7400], ['20 Aug 2027', 9000], ['3 Oct 2027', 900], ['9 Nov 2027', 450]] },
   'CUS-A61E3C': { id: 'CUS-A61E3C', tier: 'Base', since: '18 Aug 2025',
-    ledger: [['11 Oct', '12 Oct', 'Earn', 'Subway · Fresh Lunch Cashback', 300, '', 2150], ['29 Oct', '30 Oct', 'Earn', 'Starbucks · Morning Coffee', 420, '', 2570]],
+    ledger: [['11 Oct', '12 Oct', 'Earn', 'Maestro Pizza · Fresh Lunch Cashback', 300, '', 2150], ['29 Oct', '30 Oct', 'Earn', 'Coffee Planet · Morning Rewards', 420, '', 2570]],
     expiry: [['18 Aug 2027', 1850], ['11 Oct 2027', 300], ['29 Oct 2027', 420]] },
   'CUS-F3829B': { id: 'CUS-F3829B', tier: 'Silver', since: '5 Apr 2025',
-    ledger: [['7 Oct', '8 Oct', 'Earn', 'Carrefour · Weekly Shop', 1600, '', 7200], ['2 Nov', '3 Nov', 'Earn', 'Subway · Fresh Lunch Cashback', 350, '', 7550]],
+    ledger: [['7 Oct', '8 Oct', 'Earn', 'Grandiose · Weekly Groceries', 1600, '', 7200], ['2 Nov', '3 Nov', 'Earn', 'Maestro Pizza · Fresh Lunch Cashback', 350, '', 7550]],
     expiry: [['5 Apr 2027', 3100], ['14 Jun 2027', 2500], ['7 Oct 2027', 1600], ['2 Nov 2027', 350]] },
   'CUS-68B5D1': { id: 'CUS-68B5D1', tier: 'Base', since: '27 Jan 2026',
-    ledger: [['16 Oct', '17 Oct', 'Earn', 'Starbucks · Morning Coffee', 360, '', 1010], ['4 Nov', '4 Nov', 'Points redemption', RDM('RD-22110', 500, '500 from 27 Jan'), -500, 'LAF-116 LIT-11', 510]],
+    ledger: [['16 Oct', '17 Oct', 'Earn', 'Coffee Planet · Morning Rewards', 360, '', 1010], ['4 Nov', '4 Nov', 'Points redemption', RDM('RD-22110', 500, '500 from 27 Jan'), -500, 'LAF-116 LIT-11', 510]],
     expiry: [['27 Jan 2027', 150], ['16 Oct 2027', 360]] } });
 const memFind = (q) => { const v = (q || '').trim().toUpperCase().replace(/\s+/g, ''); return Object.values(MEMBERS).filter((m) => !v || m.id.includes(v) || m.id.replace('-', '').includes(v)); };
 function service() {
@@ -337,7 +337,7 @@ function service() {
     } else {
       const t = TXS.find((x) => x.id === s.tx) || TXS[1], cu = CUSTS[s.cust] || CUSTS['CUS-7F3A21'];
       const fail = (TRACE[t.id] || []).find((x) => !x[0]);
-      const tell = { below_min_spend: `The purchase was ${aed(t.amount)}. This offer needs a minimum spend of AED 25.00.`, not_activated: 'The customer did not activate the offer before the purchase.', refund_in_hold: 'The purchase was refunded inside the hold period, so the cashback was reversed.', terminal_mismatch: 'The purchase was at a store terminal that is not in this campaign.' }[t.code] || 'The purchase qualified. The cashback is in hold and becomes payable after the hold period.';
+      const tell = { below_min_spend: `The purchase was ${aed(t.amount)}. This offer needs a minimum spend of AED 35.00.`, not_activated: 'The customer did not activate the offer before the purchase.', refund_in_hold: 'The purchase was refunded inside the hold period, so the cashback was reversed.', terminal_mismatch: 'The purchase was at a store terminal that is not in this campaign.' }[t.code] || 'The purchase qualified. The cashback is in hold and becomes payable after the hold period.';
       const kv = (k, v, req) => `<div class="flex flex-col gap-1 rounded-lg border border-grey-20 px-4 py-3"${req ? ` data-req="${req}"` : ''}><span class="text-xs font-medium text-grey-400">${k}</span><span class="text-sm font-semibold text-grey-900">${v}</span></div>`;
       b += card(`${esc(t.merchant)} · ${aed(t.amount)}`, `${t.id} · ${t.date} · ${esc(t.camp)}`, tagB('CL-2.27 CL-9.3 CL-10.22') + `<button type="button" class="${BTN_OUT} h-8 px-3" data-x="svcpick">Other purchases</button>`,
         `<div class="grid grid-cols-2 gap-3 lg:grid-cols-4">${kv('Decision', badge(t.decision, t.decision === 'Qualified' ? 'ok' : t.decision === 'Reversed' ? 'warn' : 'bad'), 'CL-2.27')}${kv('Reason', t.code && REASONS[t.code] ? reasonText(t.code) : 'None', 'CL-2.27')}${kv('Cashback', aed(t.cb), 'CL-9.3')}${kv('Cashback entry', t.decision === 'Rejected' ? 'No entry' : t.decision === 'Reversed' ? 'CB-77120877, reversal' : 'CB-77120412, in hold', 'CL-9.3 CL-10.22')}${kv('Reward reference', t.decision === 'Rejected' ? 'No reward reference' : esc(rwdTx(t.id)), 'CL-9.3 CL-10.22')}${kv('Customer', `${cu.id}${cu.out ? ' · opted out' : ''}`, 'CL-9.1 CL-9.16')}${kv('Card', 'Nova Platinum Credit · no card number', 'CL-9.16')}${kv('Merchant terminal', fail && /Terminal/.test(fail[1]) ? 'TID-33188' : 'TID-33101, in store', 'CL-2.22')}${kv('Customer since', cu.since, 'CL-9.1')}</div>` +
@@ -585,7 +585,7 @@ const stBadge = (c) => { const x = STATUS_L[c.status] || [c.status, 'out']; retu
 const flow = (steps) => `<div class="grid grid-cols-1 gap-3 md:grid-cols-${steps.length}">${steps.map((x, i) => `<div class="flex flex-col gap-2 rounded-lg border ${x[3] ? 'border-dashed border-warning-200' : 'border-grey-20'} px-4 py-3"><p class="text-xs font-bold uppercase text-grey-400">Step ${i + 1}</p><p class="text-sm font-semibold text-grey-900">${x[0]}</p><p class="text-xs font-medium text-grey-100">${x[1]}</p>${x[3] ? tagP(x[2]) : tagB(x[2])}</div>`).join('')}</div>`;
 
 /* ---------- Page: Ranking & Testing (Build 02) ---------- */
-S.rank = { tab: 'feed', maxOffers: '12', rotate: true, behaviour: true, tests: [{ id: 'EXP-07', name: 'Dining rate test', a: 'Subway 15%', b: 'Subway 20%', hold: '10', status: 'Running', day: 9 }], t: { name: '', a: '', b: '', hold: '10', err: '' } };
+S.rank = { tab: 'feed', maxOffers: '12', rotate: true, behaviour: true, tests: [{ id: 'EXP-07', name: 'Dining rate test', a: 'Maestro Pizza 15%', b: 'Maestro Pizza 20%', hold: '10', status: 'Running', day: 9 }], t: { name: '', a: '', b: '', hold: '10', err: '' } };
 function ranking() {
   const s = S.rank, T = pickTab(s, [['feed', 'Offer Feed'], ['tests', 'Tests'], ['lift', 'Lift', 1], ['model', 'Model Health', 1]]);
   const live = camps().filter((c) => c.status === 'live');
@@ -615,7 +615,7 @@ function ranking() {
       b += `<div class="flex flex-wrap items-center gap-2">${SAMPLE}<span class="text-xs font-medium text-grey-100">Test EXP-07, day 9. Numbers are for the prototype only.</span></div>`;
       b += KPIS([kpi('Spend per Customer, Test', 'ph:coins-fill', 'AED 412', 'Customers who saw the offer', 'CL-10.6'), kpi('Spend per Customer, Control', 'ph:users-three-fill', 'AED 371', 'Holdout group', 'CL-10.6'), kpi('Incremental Spend', 'ph:seal-check-fill', '+11.1%', 'Test against control', 'CL-10.8'), kpi('Confidence', 'ph:presentation-chart-fill', '95%', 'Significant', 'CL-4.11')]);
       b += card('Lift by Campaign', '', tagP('CL-10.8 CL-10.24 OM-7.1'),
-        table(['Campaign', 'Incremental spend', 'Incremental visits', 'Method'], [['Subway · Fresh Lunch Cashback', '+11.1%', '+0.4 per customer', 'Stable holdout'], ['Carrefour · Weekly Groceries', '+6.8%', '+0.2 per customer', 'Stable holdout']].map((r) => ({ cells: [`<span class="font-semibold text-grey-900">${r[0]}</span>`, r[1], r[2], r[3]] })), [1, 2]), false);
+        table(['Campaign', 'Incremental spend', 'Incremental visits', 'Method'], [['Maestro Pizza · Fresh Lunch Cashback', '+11.1%', '+0.4 per customer', 'Stable holdout'], ['Carrefour · Weekly Groceries', '+6.8%', '+0.2 per customer', 'Stable holdout']].map((r) => ({ cells: [`<span class="font-semibold text-grey-900">${r[0]}</span>`, r[1], r[2], r[3]] })), [1, 2]), false);
     }
   } else {
     b += card('Model Health', '', tagP('CL-4.14 CL-10.9'),
@@ -658,7 +658,7 @@ function campOps() {
   } else if (s.tab === 'pause') {
     b += card('Suspend Activity', '', tagB('CL-11.24'), note('To pause after launch, contact your Lune partnership lead.'));
     if (P()) b += card('Pause Part of the Programme', '', tagP('CL-11.24 OM-11.7'),
-      table(['Paused', 'Reason', 'Owner', 'Since', 'Status'], [['Merchant: Subway, MID-33012-118', 'Wrong configuration', 'Lune operations', '2 days ago', 'Resumed', 'ok'], ['Channel: Email', 'Merchant request', 'Lune operations', 'Today', 'Paused', 'bad']].map((r) => ({ cells: [`<span class="font-semibold text-grey-900">${r[0]}</span>`, r[1], r[2], r[3], badge(r[4], r[5])] }))), false);
+      table(['Paused', 'Reason', 'Owner', 'Since', 'Status'], [['Merchant: Maestro Pizza, MID-33012-118', 'Wrong configuration', 'Lune operations', '2 days ago', 'Resumed', 'ok'], ['Channel: Email', 'Merchant request', 'Lune operations', 'Today', 'Paused', 'bad']].map((r) => ({ cells: [`<span class="font-semibold text-grey-900">${r[0]}</span>`, r[1], r[2], r[3], badge(r[4], r[5])] }))), false);
   } else {
     if (P()) b += `<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">` + card('Templates', '', tagP('CL-11.5 OM-11.5'),
       table(['Template', 'Holds', ''], [['Weekend dining 10%', 'Rules, content, audience', 'tpl'], ['Grocery monthly 20%', 'Rules, content, MIDs', 'tpl'], ['Carrefour · Weekly Groceries', 'Past campaign', 'clone']].map((r) => ({ cells: [`<span class="font-semibold text-grey-900">${r[0]}</span>`, r[1], `<button type="button" class="${BTN_OUT}" data-x="toast" data-v="${r[2] === 'clone' ? 'Cloned as a draft with the same rules and content.' : 'Draft created from the template.'}">${r[2] === 'clone' ? 'Clone' : 'Use'}</button>`] }))), false)
@@ -669,7 +669,7 @@ function campOps() {
 }
 
 /* ---------- Routing into the LuneHub shell ---------- */
-const PAGES = { '/pulse/cashback': ['Cashback & Settlement', settle], '/pulse/customer-service': ['Customer Service', service], '/pulse/reports': ['Campaign Analytics', reports], '/pulse/programme': ['Loyalty Programme', programme], '/pulse/ranking': ['Ranking & Testing', ranking], '/pulse/campaign-ops': ['Campaign Operations', campOps], '/pulse/affiliate-manager': ['Affiliate Manager', () => affiliatePage()], '/pulse/affiliate-analytics': ['Affiliate Analytics', () => affAnalytics()], '/pulse/redemption-catalogue': ['Redemption Catalogue', () => redemptionPage()], '/pulse/redemption-analytics': ['Redemption Analytics', () => redemptionAnalytics()] };
+const PAGES = { '/pulse/cashback': ['Cashback & Settlement', settle], '/pulse/customer-service': ['Customer Service', service], '/pulse/reports': ['Campaign Analytics', reports], '/pulse/programme': ['Loyalty Programme', programme], '/pulse/ranking': ['Ranking & Testing', ranking], '/pulse/campaign-ops': ['Campaign Operations', campOps], '/pulse/affiliate-manager': ['Affiliate Manager', () => affiliatePage()], '/pulse/affiliate-analytics': ['Affiliate Analytics', () => affAnalytics()], '/pulse/redemption-catalogue': ['Redemption Catalogue', () => redemptionPage()], '/pulse/redemption-orders': ['Redemption Orders', () => `<div class="flex flex-col gap-6 pb-8">${pageHead('Redemption Orders', '')}${rcoPanel()}</div>`] };
 const orig = { match: H.match, render: H.render.bind(H), after: H.after.bind(H) };
 let last = null;
 H.match = (p) => !!PAGES[p] || orig.match(p);
@@ -1077,7 +1077,7 @@ const rcBuild = () => {
   return out;
 };
 S.rcItems = rcBuild();
-S.rc = { pid: 'nova', tab: 'items' };
+S.rc = { pid: 'nova' };
 S.rco = { q: '', sup: '', st: '', page: 1 };
 S.rcq = { q: '', sup: '', cat: '', mkt: '', st: '', sort: 'rank', page: 1, ask: '' };
 const RC_PER = 25;
@@ -1132,7 +1132,7 @@ const rcoRows = () => {
 };
 const rcoPanel = () => {   // the same view as Pulse Admin -> Redemption Catalogue -> Orders
   const all = window.__LH_RC_ORDERS, f = S.rco;
-  if (!all) return card('Redemption Orders', '', '', `<div class="px-6 py-16 text-center"><p class="text-base font-semibold text-grey-900">Loading orders</p></div>`, false);
+  if (!all) return card('Orders', '', '', `<div class="px-6 py-16 text-center"><p class="text-base font-semibold text-grey-900">Loading orders</p></div>`, false);
   const rows = rcoRows(), per = 12, pages = Math.max(1, Math.ceil(rows.length / per));
   if (f.page > pages) f.page = pages;
   const from = (f.page - 1) * per, page = rows.slice(from, from + per);
@@ -1170,60 +1170,7 @@ const rcoPanel = () => {   // the same view as Pulse Admin -> Redemption Catalog
   const pgBtn = (to, label, dis) => `<button type="button" data-x="rcopg" data-v="${to}" class="${BTN_OUT} h-9 px-3"${dis ? ' disabled' : ''}>${label}</button>`;
   const foot = `<div class="border-grey-20 flex flex-wrap items-center justify-between gap-3 border-t bg-white px-4 py-2"><span class="text-primary-300 text-sm font-semibold">${rows.length ? 'Showing ' + nf(from + 1) + ' to ' + nf(from + page.length) + ' of ' + nf(rows.length) + ' orders' : 'Showing 0 of 0 orders'}</span>
     <div class="flex items-center gap-2">${pgBtn(f.page - 1, 'Previous', f.page <= 1)}<span class="text-sm font-semibold text-grey-600">Page ${nf(f.page)} of ${nf(pages)}</span>${pgBtn(f.page + 1, 'Next', f.page >= pages)}</div></div>`;
-  return k + card('Redemption Orders', '', '', controls + (rows.length ? table(['Order', 'Placed', 'Customer', 'Bank and programme', 'Supplier', 'Item', 'Points debited', 'Money value', 'Reward reference', 'State and reason'], body, [6, 7]) : empty) + foot, false);
-};
-/* ---------- Page: Redemption Analytics ----------
-   Real wallet orders only (window.__LH_RC_ORDERS, the same list as Redemption Catalogue -> Orders and Pulse Admin). No sample history. */
-S.ran = { per: 'all' };
-const RAN_PER = [['all', 'All time'], ['30', 'Last 30 days'], ['7', 'Last 7 days']];
-const ranType = (o) => (o.supplier === 'yougotagift' ? 'Gift cards' : 'Airline and hotel transfers');
-const ranItemKey = (o) => {
-  if (o.supplier !== 'yougotagift') return o.partner_name || o.partner_key;
-  const off = window.PulseStore && window.PulseStore.state && window.PulseStore.state.offerById[o.cosmo_program_id];
-  return (off && off.brand ? off.brand.name : o.partner_key) + ' gift card';
-};
-const ranDay = (v) => { const d = new Date(v); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const ranBars = (days, val) => {
-  const W = 760, H = 180, top = 12, bot = 26, max = Math.max(1, ...days.map(val)), bw = W / days.length;
-  const step = Math.max(1, Math.ceil(days.length / 8));
-  const bars = days.map((d, i) => { const h = Math.round((H - top - bot) * val(d) / max), x = i * bw;
-    return `<g><title>${new Date(d.day).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}: ${nf(val(d))} points, ${nf(d.n)} order${d.n === 1 ? '' : 's'}</title>`
-      + `<rect x="${(x + bw * 0.18).toFixed(1)}" y="${H - bot - h}" width="${(bw * 0.64).toFixed(1)}" height="${Math.max(h, val(d) ? 2 : 0)}" rx="3" fill="var(--color-primary-300)"></rect>`
-      + (i % step === 0 ? `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--color-grey-200)">${new Date(d.day).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</text>` : '') + `</g>`; }).join('');
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Points redeemed by day"><line x1="0" x2="${W}" y1="${H - bot}" y2="${H - bot}" stroke="var(--color-grey-40, #e5e7e8)"></line>`
-    + `<text x="0" y="10" font-size="11" fill="var(--color-grey-200)">${nf(max)} pts</text>${bars}</svg>`;
-};
-const redemptionAnalytics = () => {
-  const all = window.__LH_RC_ORDERS, f = S.ran;
-  const head = `${pageHead('Redemption Analytics', '')}<div>${tabs(f.per, RAN_PER, 'ranper')}</div>`;
-  if (!all) return `<div class="flex flex-col gap-6 pb-8">${head}${card('Redemptions', '', '', `<div class="px-6 py-16 text-center"><p class="text-base font-semibold text-grey-900">Loading orders</p></div>`, false)}</div>`;
-  const now = Date.now(), from = f.per === 'all' ? 0 : now - (+f.per) * 864e5;
-  const rows = all.filter((o) => Date.parse(o.created_at) >= from), ok = rows.filter((o) => o.status !== 'failed');
-  if (!rows.length) return `<div class="flex flex-col gap-6 pb-8">${head}${card('Redemptions', '', '', `<div class="px-6 py-16 text-center"><p class="text-base font-semibold text-grey-900">No redemptions in this period</p><p class="text-sm font-medium text-grey-200">Customers redeem in the wallet, under Redeem.</p></div>`, false)}</div>`;
-  const pts = ok.reduce((t, o) => t + o.debit_points, 0), aed = ok.reduce((t, o) => t + o.debit_value_subunits / 100, 0);
-  const custs = new Set(rows.map((o) => o.customer_ref)).size, done = rows.filter((o) => o.status === 'completed').length;
-  const failed = rows.filter((o) => o.status === 'failed'), waiting = rows.length - done - failed.length;
-  const k = KPIS([kpi('Points Redeemed', 'ph:coins', nf(pts), 'AED ' + nf(aed) + ' value'), kpi('Orders', 'ph:receipt', nf(rows.length), nf(custs) + ' customer' + (custs === 1 ? '' : 's')),
-    kpi('Average Order', 'ph:chart-bar', nf(ok.length ? Math.round(pts / ok.length) : 0) + ' pts', 'AED ' + nf(ok.length ? Math.round(aed / ok.length) : 0)),
-    kpi('Fulfilled', 'ph:check-circle', Math.round(done / rows.length * 100) + '%', nf(waiting) + ' waiting · ' + nf(failed.length) + ' failed')]);
-  // by day: the period, or from the first order (at most 90 days) for all time
-  const first = Math.min(...rows.map((o) => Date.parse(o.created_at)));
-  const start = f.per === 'all' ? Math.max(Math.min(first, now - 29 * 864e5), now - 89 * 864e5) : from;   // at least 30 days, at most 90
-  const days = []; for (let t = new Date(ranDay(start) + 'T00:00:00').getTime(); t <= now; t += 864e5) days.push({ day: ranDay(t), pts: 0, n: 0 });
-  const dIdx = {}; days.forEach((d) => { dIdx[d.day] = d; });
-  ok.forEach((o) => { const d = dIdx[ranDay(o.created_at)]; if (d) { d.pts += o.debit_points; d.n++; } });
-  const chart = card('Points Redeemed by Day', '', '', `<div class="px-6">${ranBars(days, (d) => d.pts)}</div>`);
-  const group = (keyOf) => { const m = {}; rows.forEach((o) => { const g = m[keyOf(o)] = m[keyOf(o)] || { n: 0, pts: 0, aed: 0, cu: new Set(), type: ranType(o) }; g.n++; g.cu.add(o.customer_ref); if (o.status !== 'failed') { g.pts += o.debit_points; g.aed += o.debit_value_subunits / 100; } }); return Object.entries(m).sort((a, b) => b[1].pts - a[1].pts); };
-  const share = (v) => (pts ? Math.round(v / pts * 100) : 0) + '%';
-  const byType = card('By Type', '', '', table(['Type', 'Orders', 'Points', 'Value', 'Share of points'],
-    group(ranType).map(([t, g]) => ({ cells: [esc(t), nf(g.n), `<span class="font-semibold text-grey-900">${nf(g.pts)}</span>`, 'AED ' + nf(g.aed), share(g.pts)] })), [1, 2, 3, 4]), false);
-  const ST = [['Fulfilled', rows.filter((o) => o.status === 'completed'), 'ok'], ['Waiting for the supplier', rows.filter((o) => ['pending', 'submitting', 'unknown'].includes(o.status)), 'warn'], ['Failed, points returned', failed, 'bad']];
-  const reasons = {}; failed.forEach((o) => { const r = o.error_message || 'Not issued'; reasons[r] = (reasons[r] || 0) + 1; });
-  const byStatus = card('Order Status', '', '', table(['Status', 'Orders', 'Points'], ST.map(([l, list, tone]) => ({ cells: [badge(l, tone), nf(list.length), nf(list.reduce((t, o) => t + o.debit_points, 0))] })), [1, 2])
-    + (failed.length ? `<div class="flex flex-col gap-1 px-6 pt-2">${Object.entries(reasons).map(([r, n]) => `<p class="text-sm font-medium text-grey-600">${nf(n)} × ${esc(r)}</p>`).join('')}</div>` : ''), false);
-  const top = card('Top Items', '', '', table(['Item', 'Type', 'Orders', 'Customers', 'Points', 'Value'],
-    group(ranItemKey).slice(0, 10).map(([name, g]) => ({ cells: [`<span class="text-sm font-semibold text-grey-900">${esc(name)}</span>`, esc(g.type), nf(g.n), nf(g.cu.size), nf(g.pts), 'AED ' + nf(g.aed)] })), [2, 3, 4, 5]), false);
-  return `<div class="flex flex-col gap-6 pb-8">${head}${k}${chart}<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">${byType}${byStatus}</div>${top}</div>`;
+  return k + card('Orders', '', '', controls + (rows.length ? table(['Order', 'Placed', 'Customer', 'Bank and programme', 'Supplier', 'Item', 'Points debited', 'Money value', 'Reward reference', 'State and reason'], body, [6, 7]) : empty) + foot, false);
 };
 const redemptionPage = () => {
   const pg = LH_PROGS.find((x) => x.id === S.rc.pid) || LH_PROGS[0];
@@ -1287,9 +1234,7 @@ const redemptionPage = () => {
     <p class="text-sm font-medium text-grey-600" data-req="RC-20">Rank sets the order of included items in ${esc(pg.name)} only. The supplier catalogue does not change.</p></div>`;
   const panel = card('Catalogue items', ``, tagB('RC-20 RC-21 RC-28'),
     controls + rules + bulk + ask + (total ? table(['Item', 'Supplier', 'Category', 'Market', 'Points price', 'Money value', 'Availability', 'Included', 'Rank'], body, [4, 5, 8]) : empty) + foot, false);
-  const rcTabs = `<div>${tabs(S.rc.tab, [['items', 'Catalogue'], ['orders', 'Orders']], 'rctab')}</div>`;
-  if (S.rc.tab === 'orders') return `<div class="flex flex-col gap-6 pb-8">${pageHead('Redemption Catalogue', '', legend())}${pick}${rcTabs}${rcoPanel()}</div>`;
-  return `<div class="flex flex-col gap-6 pb-8">${pageHead('Redemption Catalogue', `${nf(incAll)} of ${nf(S.rcItems.length)} items are included in ${esc(pg.name)}.`, legend())}${pick}${rcTabs}${rcContext()}${panel}</div>`;
+  return `<div class="flex flex-col gap-6 pb-8">${pageHead('Redemption Catalogue', `${nf(incAll)} of ${nf(S.rcItems.length)} items are included in ${esc(pg.name)}.`, legend())}${pick}${rcContext()}${panel}</div>`;
 };
 /* ---------- Scheduled CLO offers: the bank changes the start date, or takes the offer live now (Dennis, 11 Dec 2026).
    Only for an offer the bank accepted that is not live yet. The start date is the bank's own (the shared store keeps one per bank). ---------- */
@@ -1385,8 +1330,6 @@ document.addEventListener('click', (e) => {
   if (x === 'rcsw') { const it = S.rcItems.find((y) => y.id === v); it.on = !it.on; it.rk = it.on ? 1e9 : 0; rcReRank(); toast(`${it.name} ${it.cur} ${nf(it.val)} is ${it.on ? 'included. Customers see it in your catalogue.' : 'excluded. Customers no longer see it.'}`); }
   if (x === 'rcmv') { const [id, dir] = v.split(':'); const it = rcMove(id, dir); if (it) toast(`${it.name} ${it.cur} ${nf(it.val)} is now rank ${nf(it.rk)}.`); }
   if (x === 'rcpg') { S.rcq.page = +v; S.rcq.ask = ''; }
-  if (x === 'rctab') S.rc.tab = v;
-  if (x === 'ranper') S.ran.per = v;
   if (x === 'rcopg') S.rco.page = +v;
   if (x === 'rcoclear') Object.assign(S.rco, { q: '', sup: '', st: '', page: 1 });
   if (x === 'rcclear') { Object.assign(S.rcq, { q: '', sup: '', cat: '', mkt: '', st: '', page: 1, ask: '' }); }
