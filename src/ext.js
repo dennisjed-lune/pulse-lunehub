@@ -858,14 +858,14 @@ const affiliatePage = () => {
 
 /* ---------- Page: Affiliate Analytics ----------
    Affiliate results only. Campaign Analytics stays CLO only (Dennis, 11 Dec 2026).
-   The layout follows the Admitad publisher reports: a tab for each view, a filter box and a table with a Total row.
-   Tabs map to Admitad: By Campaign = On Programs, Orders = On Actions, By Date = On Time, By SubID = On SubID, By Promo Code = On promo codes.
+   Two tabs, a filter box and a table with a Total row. By Campaign follows Admitad's On Programs report, Orders its On Actions report.
+   By Date, By SubID and By Promo Code were removed (Dennis, 14 Dec 2026): the Type filter covers promo codes and a bank does not read SubIDs.
    Order statuses and holds follow the networks: On hold for 30 days (travel 60), then Confirmed or Declined.
    The SubID on each tracking link carries the customer reference. Customer reward = order amount x the campaign reward percent.
    All figures are sample data, fixed by seed, so a reload shows the same numbers. */
 S.aan = { tab: 'camp', range: '90d', camp: '', net: '', how: '', st: '', by: 'day', sort: '', page: 1 };
 const AAN_PER = 25, AAN_DAY = 864e5;
-const AAN_TABS = [['camp', 'By Campaign'], ['orders', 'Orders'], ['date', 'By Date'], ['subid', 'By SubID'], ['code', 'By Promo Code']];
+const AAN_TABS = [['camp', 'By Campaign'], ['orders', 'Orders']];
 const AAN_RANGES = [['today', 'Today'], ['yday', 'Yesterday'], ['7d', 'Last 7 days'], ['month', 'This month'], ['lmonth', 'Last month'], ['30d', 'Last 30 days'], ['90d', 'Last 90 days'], ['year', 'This year']];
 const AAN_BASKET = { Electronics: [600, 3400], Fashion: [150, 650], Beauty: [90, 420], Groceries: [140, 520], 'Food delivery': [45, 160], Coffee: [55, 300], Travel: [700, 4200], Streaming: [25, 90], 'Car care': [50, 260] };
 const AAN_ST = { Confirmed: 'ok', 'On hold': 'warn', Declined: 'bad' };
@@ -925,18 +925,11 @@ const AAN_MET = [aanCol('views', 'Views', (r) => nf(r.views), { num: 1, sum: 1 }
 const AAN_CAMP = aanCol('name', 'Merchant · Campaign', (r) => aanName(r.a), { v: (r) => r.a.m + ' · ' + r.a.name });
 const aanView = () => {
   const f = S.aan, d = aanData();
-  if (f.tab === 'orders') return { def: 'at:desc', sub: 'Each order the networks reported, with its status and the customer reward.', rows: f.st ? d.orders.filter((o) => o.st === f.st) : d.orders,
+  if (f.tab === 'orders') return { def: 'at:desc', sub: '', rows: f.st ? d.orders.filter((o) => o.st === f.st) : d.orders,
     cols: [aanCol('at', 'Order time', (o) => aanT(o.at)), AAN_CAMP, aanCol('id', 'Order ID', (o) => o.id), aanCol('click', 'Click time', (o) => aanT(o.click)),
       aanCol('how', 'Type', (o) => (o.a.how === 'code' ? 'Promo code' : 'Tracking link'), { v: (o) => o.a.how }), aanMoney('amt', 'Order amount'),
-      aanCol('st', 'Status', (o) => badge(o.st, AAN_ST[o.st])), aanMoney('reward', 'Customer reward'), aanCol('cust', 'SubID', (o) => o.cust), aanCol('code', 'Promo code', (o) => o.code || '–')] };
-  if (f.tab === 'date') {
-    const rows = f.by === 'month' ? [...d.byDay.reduce((m, r) => { const t = new Date(r.k * AAN_DAY), k = t.getUTCFullYear() * 12 + t.getUTCMonth(), s = aanSum([m.get(k) || aanBlank(k), r]); s.k = k; m.set(k, s); return m; }, new Map()).values()] : d.byDay;
-    const lab = (r) => (f.by === 'month' ? new Date(Date.UTC(Math.floor(r.k / 12), r.k % 12, 1)).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : aanD(r.k));
-    return { def: 'k:desc', sub: f.by === 'month' ? 'Results for each month.' : 'Results for each day.', rows, cols: [aanCol('k', 'Date', lab)].concat(AAN_MET) };
-  }
-  if (f.tab === 'subid') return { def: 'orders:desc', sub: 'Results for each SubID. The SubID on a tracking link carries the customer reference.', rows: aanBy(d.orders, (o) => o.cust, (o) => ({ cust: o.cust })), cols: [aanCol('cust', 'SubID', (r) => r.cust)].concat(AAN_ORD) };
-  if (f.tab === 'code') return { def: 'orders:desc', sub: 'Results for each promo code.', rows: aanBy(d.orders.filter((o) => o.code), (o) => o.code + '|' + o.a.id, (o) => ({ code: o.code, a: o.a })), cols: [aanCol('code', 'Promo code', (r) => r.code), AAN_CAMP].concat(AAN_ORD) };
-  return { def: 'orders:desc', sub: 'Results for each affiliate campaign.', rows: d.byCamp.filter((r) => r.views || r.orders), cols: [AAN_CAMP, aanCol('net', 'Network', (r) => badge(r.a.net, 'info'), { v: (r) => r.a.net })].concat(AAN_MET) };
+      aanCol('st', 'Status', (o) => badge(o.st, AAN_ST[o.st])), aanMoney('reward', 'Customer reward'), aanCol('cust', 'Customer', (o) => o.cust), aanCol('code', 'Promo code', (o) => o.code || '–')] };
+  return { def: 'orders:desc', sub: '', rows: d.byCamp.filter((r) => r.views || r.orders), cols: [AAN_CAMP, aanCol('net', 'Network', (r) => badge(r.a.net, 'info'), { v: (r) => r.a.net })].concat(AAN_MET) };
 };
 const aanSorted = (V) => {
   const [sk, sd] = (S.aan.sort || V.def).split(':'), col = V.cols.find((c) => c.k === sk) || V.cols[0];
@@ -976,13 +969,12 @@ const affAnalytics = () => {
   const box = `<div class="mx-6 flex flex-col gap-3 rounded-xl bg-grey-10 px-4 py-4">
     <div class="flex flex-wrap items-end gap-3">${opt('range', 'Date range', AAN_RANGES, '12rem')}<p class="pb-2 text-sm font-semibold text-grey-600">${aanD(D0)}${D1 !== D0 ? ' to ' + aanD(D1) : ''}</p></div>
     <div class="flex flex-wrap items-end gap-3">${opt('camp', 'Campaign', [['', 'All campaigns']].concat(S.aff.map((a) => [a.id, a.m + ' · ' + a.name])), '20rem')}${opt('net', 'Network', [['', 'All networks'], ['Admitad', 'Admitad'], ['TakeAds', 'TakeAds']], '11rem')}${opt('how', 'Type', [['', 'Links and promo codes'], ['link', 'Tracking link'], ['code', 'Promo code']], '13rem')}${f.tab === 'orders' ? opt('st', 'Status', [['', 'All statuses'], ['On hold', 'On hold'], ['Confirmed', 'Confirmed'], ['Declined', 'Declined']], '11rem') : ''}${dirty ? `<div class="pb-0.5"><button type="button" data-x="aanclear" class="${BTN_OUT} h-9 px-3">Reset filter</button></div>` : ''}</div></div>`;
-  const by = f.tab === 'date' ? `<div class="px-6">${tabs(f.by, [['day', 'Daily'], ['month', 'By month']], 'aanby')}</div>` : '';
   const empty = `<div class="px-6 py-16 text-center"><p class="text-base font-semibold text-grey-900">No affiliate results in this period</p><p class="text-sm font-medium text-grey-200">Change the date range or the filters.</p></div>`;
   const pgBtn = (to, label, dis) => `<button type="button" data-x="aanpg" data-v="${to}" class="${BTN_OUT} h-9 px-3"${dis ? ' disabled' : ''}>${label}</button>`;
   const foot = `<div class="border-grey-20 flex flex-wrap items-center justify-between gap-3 border-t bg-white px-4 py-2"><span class="text-primary-300 text-sm font-semibold">${total ? nf(from + 1) + ' to ' + nf(from + page.length) : '0'} of ${nf(total)} rows</span>${pages > 1 ? `<div class="flex items-center gap-2">${pgBtn(f.page - 1, 'Previous', f.page <= 1)}<span class="text-sm font-semibold text-grey-600">Page ${nf(f.page)} of ${nf(pages)}</span>${pgBtn(f.page + 1, 'Next', f.page >= pages)}</div>` : ''}</div>`;
   const title = (AAN_TABS.find((t) => t[0] === f.tab) || AAN_TABS[0])[1];
   const panel = card(title, V.sub, `<button type="button" class="${BTN_OUT}" data-x="aanexp"${total ? '' : ' disabled'}>${ic('ph:download-simple', 'size-4')} Export CSV</button>`,
-    box + by + (total ? aanTable(V.cols, page, tot, sk, sd) : empty) + foot, false);
+    box + (total ? aanTable(V.cols, page, tot, sk, sd) : empty) + foot, false);
   return `<div class="flex flex-col gap-6 pb-8">${pageHead('Affiliate Analytics', 'Views, clicks, orders and customer rewards from your affiliate campaigns.')}<div>${tabs(f.tab, AAN_TABS, 'aantab')}</div>${panel}</div>`;
 };
 /* Redemption Catalogue (RC-20, RC-21, RC-22, RC-24, RC-25, RC-28).
