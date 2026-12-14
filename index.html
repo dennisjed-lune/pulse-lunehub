@@ -2057,6 +2057,8 @@ const aanOrder = (a, k, D, j, T) => {
 let aanMemo = { key: '', v: null };
 const aanData = () => {
   const f = S.aan, [D0, D1] = aanSpan(f.range), T = aanToday(), list = aanCamps(), now = Date.now() - new Date().getTimezoneOffset() * 6e4;
+  const live = window.__LH_ADM && window.__LH_ADM.view(f, D0, D1);   // live Admitad reports when connected (TECH-10898); sample data otherwise
+  if (live) return live;
   const key = [D0, D1, Math.floor(now / 36e5), f.camp, f.net, f.how, list.map((a) => a.id).join(',')].join('|');
   if (aanMemo.key === key) return aanMemo.v;
   const byCamp = [], byDay = new Map(), orders = [];
@@ -2088,21 +2090,22 @@ const aanView = () => {
     cols: [aanCol('at', 'Order time', (o) => aanT(o.at)), AAN_CAMP, aanCol('id', 'Order ID', (o) => o.id), aanCol('click', 'Click time', (o) => aanT(o.click)),
       aanCol('how', 'Type', (o) => (o.a.how === 'code' ? 'Promo code' : 'Tracking link'), { v: (o) => o.a.how }), aanMoney('amt', 'Order amount'),
       aanCol('st', 'Status', (o) => badge(o.st, AAN_ST[o.st])), aanMoney('reward', 'Customer reward'), aanCol('cust', 'Customer', (o) => o.cust), aanCol('code', 'Promo code', (o) => o.code || '–')] };
-  return { def: 'orders:desc', sub: '', rows: d.byCamp.filter((r) => r.views || r.orders), cols: [AAN_CAMP, aanCol('net', 'Network', (r) => badge(r.a.net, 'info'), { v: (r) => r.a.net })].concat(AAN_MET) };
+  return { def: 'orders:desc', sub: '', rows: d.byCamp.filter((r) => r.views || r.clicks || r.orders), cols: [AAN_CAMP, aanCol('net', 'Network', (r) => badge(r.a.net, 'info'), { v: (r) => r.a.net })].concat(AAN_MET) };
 };
 const aanSorted = (V) => {
   const [sk, sd] = (S.aan.sort || V.def).split(':'), col = V.cols.find((c) => c.k === sk) || V.cols[0];
   return { sk, sd, rows: [...V.rows].sort((x, y) => { const a = col.v(x), b = col.v(y), c = typeof a === 'string' ? a.localeCompare(b) : a - b; return sd === 'asc' ? c : -c; }) };
 };
+const aanLabel = (h) => (h === 'Customer reward' && window.__LH_ADM && window.__LH_ADM.isLive() ? 'Commission' : h);
 const aanTable = (cols, rows, tot, sk, sd) => {
   const grouped = cols.some((c) => c.g);
-  const th = (c, span) => `<th class="${TH}${c.num ? ' text-right' : ''}"${span ? ' rowspan="2"' : ''}${c.k === sk ? ` aria-sort="${sd === 'asc' ? 'ascending' : 'descending'}"` : ''}><button type="button" data-x="aansort" data-v="${c.k}" class="cursor-pointer uppercase hover:text-grey-700">${c.h}${c.k === sk ? (sd === 'asc' ? ' ↑' : ' ↓') : ''}</button></th>`;
+  const th = (c, span) => `<th class="${TH}${c.num ? ' text-right' : ''}"${span ? ' rowspan="2"' : ''}${c.k === sk ? ` aria-sort="${sd === 'asc' ? 'ascending' : 'descending'}"` : ''}><button type="button" data-x="aansort" data-v="${c.k}" class="cursor-pointer uppercase hover:text-grey-700">${aanLabel(c.h)}${c.k === sk ? (sd === 'asc' ? ' ↑' : ' ↓') : ''}</button></th>`;
   let top = '', i = 0;
   while (i < cols.length) {
     const c = cols[i];
     if (!c.g) { top += th(c, grouped); i++; continue; }
     let n = 0; while (cols[i + n] && cols[i + n].g === c.g) n++;
-    top += `<th colspan="${n}" class="${TH} text-center border-b border-grey-20">${c.g}</th>`; i += n;
+    top += `<th colspan="${n}" class="${TH} text-center border-b border-grey-20">${aanLabel(c.g)}</th>`; i += n;
   }
   const sub = grouped ? `<tr>${cols.filter((c) => c.g).map((c) => th(c, false)).join('')}</tr>` : '';
   const body = rows.map((r) => `<tr class="border-b border-grey-20 transition-colors hover:bg-primary-10">${cols.map((c) => `<td class="${TD}${c.num ? ' text-right' : ''}">${c.f(r)}</td>`).join('')}</tr>`).join('');
@@ -2134,7 +2137,7 @@ const affAnalytics = () => {
   const title = (AAN_TABS.find((t) => t[0] === f.tab) || AAN_TABS[0])[1];
   const panel = card(title, V.sub, `<button type="button" class="${BTN_OUT}" data-x="aanexp"${total ? '' : ' disabled'}>${ic('ph:download-simple', 'size-4')} Export CSV</button>`,
     box + (total ? aanTable(V.cols, page, tot, sk, sd) : empty) + foot, false);
-  return `<div class="flex flex-col gap-6 pb-8">${pageHead('Affiliate Analytics', '')}<div>${tabs(f.tab, AAN_TABS, 'aantab')}</div>${panel}</div>`;
+  return `<div class="flex flex-col gap-6 pb-8">${pageHead('Affiliate Analytics', window.__LH_ADM ? window.__LH_ADM.note(D0, D1) : '')}<div>${tabs(f.tab, AAN_TABS, 'aantab')}</div>${panel}</div>`;
 };
 /* Redemption Catalogue (RC-20, RC-21, RC-22, RC-24, RC-25, RC-28).
    A points programme has a redemption catalogue. Lune activates a supplier and a category for the
@@ -2549,7 +2552,7 @@ document.addEventListener('submit', (e) => {
   if (f.dataset.form === 'mem') { const el = document.getElementById('memQ'); if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (er) { /* not a text input */ } } }
 }, true);
 window.__LH_EXT = Object.assign(window.__LH_EXT || {}, { MEMBERS });   // TECH-10875: the pulse-store block adds wallet customers from Pulse
-window.__LH_EXT = Object.assign(window.__LH_EXT || {}, { S, affFiltered, rcFiltered, rerender, SW, RC_ACTIVE, RC_CATS, RC_MKTS, LH_PROGS, campTxData });   // merge: MEMBERS is added just above (TECH-10875)
+window.__LH_EXT = Object.assign(window.__LH_EXT || {}, { aanBlank, S, affFiltered, rcFiltered, rerender, SW, RC_ACTIVE, RC_CATS, RC_MKTS, LH_PROGS, campTxData });   // merge: MEMBERS is added just above (TECH-10875)
 })();
 </script>
 <script>/* LuneHub bank portal, Pulse menu only: offline demo rebuild of lunehub.dev.lunedata.io
@@ -4059,6 +4062,79 @@ window.__PS_AUD0 = {"[[],[]]":{"groups":[[1,384],[2,179],[3,57],[4,27],[5,37],[6
   load(false);
   setInterval(function () { if (onPage() && !document.hidden) load(false); }, 5000);
   window.addEventListener('hashchange', function () { if (onPage()) load(true); });
+})();
+
+/* Affiliate Analytics <- Admitad (TECH-10898, demo meeting 14 Dec 2026). The cosmo Edge Function reads the publisher API's
+   statistics for the lunedata ad space: By Campaign is Admitad's On Programs report, Orders its On Actions report. The money
+   columns are Lune's commission from Admitad (shown as "Commission"), converted to AED. Until the function has Admitad
+   credentials, or if Admitad does not answer, the page keeps its sample data and says so. Refreshes every minute on the page. */
+(function () {
+  var X = window.__LH_EXT;
+  if (!X || !X.S || !X.rerender || !X.aanBlank) return;
+  var DEMO_API = 'https://ycdtuebjuczbgizlergv.supabase.co/functions/v1/cosmo';
+  var base = function () { var b = DEMO_API; try { b = localStorage.getItem('pulse-demo-api-v2') || DEMO_API; } catch (e) {} return String(b || '').replace(/\/+$/, ''); };
+  var TO_AED = { AED: 1, USD: 3.6725, EUR: 3.9, GBP: 4.6, SAR: 0.98, RUB: 0.04 };
+  var aedOf = function (v, cur) { return (+v || 0) * (TO_AED[cur] || 1); };
+  var ST = { pending: 'On hold', approved_but_stalled: 'Confirmed', approved: 'Confirmed', declined: 'Declined' };
+  var iso = function (D) { return new Date(D * 864e5).toISOString().slice(0, 10); };
+  var cache = {}, lastLive = false, lastErr = '';
+  var onPage = function () { return /^#\/pulse\/affiliate-analytics/.test(location.hash); };
+  var typing = function () { var a = document.activeElement, t = a && a.tagName; return t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT'; };
+  function fetchRange(D0, D1) {
+    var k = D0 + '|' + D1, c = cache[k] || (cache[k] = {});
+    if (c.busy || (c.at && Date.now() - c.at < 60000)) return;
+    c.busy = true;
+    fetch(base() + '/api/demo/v1/admitad/report?date_start=' + iso(D0) + '&date_end=' + iso(D1), { cache: 'no-store', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status); return j; }); })
+      .then(function (j) { c.data = j; c.err = ''; }, function (e) { c.err = e.message; console.warn('[Admitad] report not loaded:', e.message); })
+      .then(function () { c.busy = false; c.at = Date.now(); c.view = null; if (onPage() && !typing()) X.rerender(); });
+  }
+  function campaignFor(id, name) {   // the store's Admitad campaign for the same merchant, for its logo and type; else a plain row
+    var n = String(name || '').toLowerCase();
+    var m = X.S.aff.filter(function (a) { return a.net === 'Admitad' && n.indexOf(String(a.m).toLowerCase()) === 0; })[0];
+    return m ? Object.assign({}, m, { id: 'adm-' + id, name: name, live: true }) : { id: 'adm-' + id, m: name, name: 'Admitad programme ' + id, d: '', net: 'Admitad', how: 'link', pct: 0, live: true };
+  }
+  function build(j, f) {
+    var camps = {}, byCamp = [], orders = [];
+    (j.campaigns || []).forEach(function (c) {
+      var a = campaignFor(c.id, c.name), r = Object.assign(X.aanBlank(a.id), { a: a });
+      r.views = c.views; r.clicks = c.clicks; r.orders = c.sales + c.leads;
+      r['On hold'] = aedOf(c.on_hold, c.currency); r.Confirmed = aedOf(c.confirmed, c.currency); r.Declined = aedOf(c.declined, c.currency);
+      r.reward = r['On hold'] + r.Confirmed + r.Declined;
+      camps[c.id] = r; byCamp.push(r);
+    });
+    (j.actions || []).forEach(function (x) {
+      var r = camps[x.campaign_id], a = r ? r.a : campaignFor(x.campaign_id, x.campaign), amt = aedOf(x.cart, x.currency);
+      if (r) r.amt += amt;
+      orders.push({ a: Object.assign({}, a, { how: x.promocode ? 'code' : 'link' }), at: Date.parse(String(x.action_date).replace(' ', 'T') + 'Z') || 0,
+        click: Date.parse(String(x.click_date || x.action_date).replace(' ', 'T') + 'Z') || 0, amt: amt, reward: aedOf(x.payment, x.currency),
+        st: ST[x.status] || 'On hold', cust: x.subid || '–', id: String(x.order_id || x.action_id), code: x.promocode || '' });
+    });
+    if (f.net && f.net !== 'Admitad') { byCamp = []; orders = []; }
+    if (f.camp) { byCamp = byCamp.filter(function (r) { return r.a.id === f.camp; }); orders = orders.filter(function (o) { return o.a.id === f.camp; }); }
+    if (f.how) orders = orders.filter(function (o) { return o.a.how === f.how; });
+    return { byCamp: byCamp, byDay: [], orders: orders };
+  }
+  window.__LH_ADM = {
+    view: function (f, D0, D1) {
+      var c = cache[D0 + '|' + D1];
+      fetchRange(D0, D1);
+      lastLive = !!(c && c.data); lastErr = c && c.err || '';
+      if (!lastLive) return null;
+      var key = [f.net, f.camp, f.how].join('|');
+      if (!c.view || c.viewKey !== key) { c.view = build(c.data, f); c.viewKey = key; }
+      return c.view;
+    },
+    isLive: function () { return lastLive; },
+    note: function (D0, D1) {
+      var c = cache[D0 + '|' + D1];
+      if (c && c.data) return 'Live from Admitad, ad space lunedata. Updated ' + new Date(c.data.fetched_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + '. Commission is converted to AED.';
+      if (c && c.err) return 'Sample data. Admitad reports are not available: ' + esc(c.err) + '.';
+      return 'Loading Admitad reports...';
+    }
+  };
+  var esc = function (v) { return String(v).replace(/[&<>"']/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]; }); };
+  setInterval(function () { if (onPage() && !document.hidden && !typing()) X.rerender(); }, 60000);   // the next render asks Admitad again (cached for a minute)
 })();
 </script>
 </body>
