@@ -1656,7 +1656,7 @@ const tiersCard = (pid) => card('Tiers', '', tagB('LAF-131 LAF-133 LAF-140') + t
    Each flag shows or hides its SDK component and turns its backend calculation on or off (deck review, 13 Nov 2026). */
 /* Reward currency (LAF-11): one required choice per programme, Cashback or Points. Lune sets it in Pulse Admin. */
 const CURS = { cash: ['Cashback', 'Your app shows rewards as cash amounts, such as AED 25. Pulse posts cashback.', 'CL-3.7'], points: ['Points', 'Your app shows rewards as points, such as 2,500 pts. Pulse posts points lots. Points convert to cashback when the customer redeems.', 'LAF-110 LAF-112'] };
-const FLAGS = [['tiers', 'Tiers', 'Tier status and progress', 'Tier assessment and tier multipliers', 'LAF-131'], ['bonus', 'Bonus campaigns', 'Bonus offers', 'Bonus points on top of the base rate', 'LAF-121 LAF-149'], ['game', 'Gamification', 'Missions and streaks', 'Progress and rewards for each rule', 'LAF-205 LAF-208']];
+const FLAGS = [['tiers', 'Tiers', 'Tier status and progress', 'Tier assessment and tier multipliers', 'LAF-131'], ['game', 'Gamification', 'Missions and streaks', 'Progress and rewards for each rule', 'LAF-205 LAF-208']];
 const flagsCard = (on) => card('Feature Flags', '', tagB('LAF-6 LAF-11'),
   `<div class="flex flex-col gap-3"><div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-grey-20 px-4 py-3" data-req="${CURS[on.cur][2]}"><span class="flex min-w-0 flex-col gap-0.5"><span class="text-sm font-semibold text-grey-600">Reward currency: ${CURS[on.cur][0]}</span><span class="whitespace-normal text-xs font-medium text-grey-100">${CURS[on.cur][1]}</span></span><span class="flex items-center gap-2">${tagB(CURS[on.cur][2])}</span></div>${FLAGS.map((f) => { const v = !!on[f[0]]; return `<div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-grey-20 px-4 py-3" data-req="${f[4]}"><span class="flex min-w-0 flex-col gap-0.5 ${v ? '' : 'opacity-60'}"><span class="text-sm font-semibold text-grey-600">${f[1]}</span><span class="whitespace-normal text-xs font-medium text-grey-100">SDK: ${f[2]} · Calculation: ${f[3]}</span></span><span class="flex items-center gap-2">${tagB(f[4])}${badge(v ? 'On' : 'Off', v ? 'ok' : 'out')}</span></div>`; }).join('')}</div>`);
 function programme() {
@@ -1677,7 +1677,7 @@ function programme() {
     }
     return `<div class="flex flex-col gap-6 pb-8">${pageHead('Loyalty Programmes', ``, legend())}${pick}${tabs(s.tab, T2, 'ptab')}${b2}</div>`;
   }
-  const T = [['overview', 'Overview'], ['members', 'Member Points'], ['tiers', 'Tiers'], ['game', 'Missions and Streaks']]; if (!T.some((t) => t[0] === s.tab)) s.tab = 'overview';
+  const rN = progRec('nova'), T = [['overview', 'Overview'], ['members', 'Member Points'], ['tiers', 'Tiers'], ['game', 'Missions and Streaks']].filter((t) => (t[0] !== 'tiers' || rN.mods.tiers) && (t[0] !== 'game' || rN.mods.game));   // Pulse Admin's feature flags if (!T.some((t) => t[0] === s.tab)) s.tab = 'overview';
   let b = '';
   if (s.tab === 'overview') {
     const MS = Object.values(MEMBERS), balOf = (m) => (m.ledger.length ? m.ledger[m.ledger.length - 1][6] : 0);   // the member ledgers, the wallet customers included (Dennis, 14 Dec 2026)
