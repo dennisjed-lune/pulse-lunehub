@@ -1230,7 +1230,7 @@ const S = {
     failed: [{ id: 'CB-77120931', cust: 'CUS-88D2B7', amount: 32.4, camp: "Vapiano · Pasta Nights", error: 'Card closed', tries: 1, status: 'Retry scheduled' }, { id: 'CB-77120944', cust: 'CUS-2B71F0', amount: 18.0, camp: 'Maestro Pizza · Fresh Lunch Cashback', error: 'Account blocked', tries: 3, status: 'Needs decision' }, { id: 'CB-77119820', cust: 'CUS-5C0D33', amount: 9.6, camp: 'Grandiose · Weekly Groceries', error: 'Timeout at core banking', tries: 2, status: 'Credited on retry' }] },
   svc: { tab: 'customer', qtype: 'tx', q: '', found: false, cust: '', tx: '', pick: false, gw: { amt: '', reason: '', err: '' }, gwList: [], role: 'bank',
     alerts: { file: true, run: true, reject: true, settle: false, budget: true } },
-  rep: { tab: 'perf', period: 12, sel: 'all' },
+  rep: { tab: 'overview', range: '90', from: '', to: '', camps: [], brands: [], cards: [], open: null, sort: { k: '', dir: -1 }, metric: 'cb' },   // Campaign Analytics, as LuneHub dev (15 Dec 2026)
   rules: {}
 };
 const DB = () => (window.__PULSE_DB ? window.__PULSE_DB() : { campaigns: [], cards: [] });
@@ -1585,92 +1585,235 @@ const kvTile = (label, value, req) => `<div class="flex flex-col gap-1 rounded-l
 const reconList = (L) => `<div class="flex flex-col">${L.map((l, i) => l[3]
   ? `<p class="pb-1 pt-4 text-sm font-bold text-grey-900">${l[0]}</p>`
   : `<div class="flex items-center justify-between gap-4 border-b border-grey-20 py-2.5 ${i === L.length - 1 ? 'border-t-2 border-t-grey-900' : ''}" data-req="${l[2]}"><span class="text-sm font-semibold text-grey-600">${l[0]}</span><span class="text-sm font-semibold text-grey-900">${l[1]}</span></div>`).join('')}</div>`;
+/* ---------- Campaign Analytics (15 Dec 2026). The same page as LuneHub dev, /pulse/campaign-analytics.
+   Filters: campaigns, brands, card programs and date range. Tabs: Overview, Offer Performance, Customer Insights, Card Programs.
+   Every figure comes from the campaign transaction rows (campTxData), so the four tabs agree with each other,
+   with Customer Service and with Transaction Simulation. Labels and tooltips are the dev page's own words. ---------- */
+const CA_TABS = [['overview', 'Overview'], ['offers', 'Offer Performance'], ['insights', 'Customer Insights'], ['cards', 'Card Programs']];
+const CA_RANGES = [['custom', 'Custom range'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['182', 'Last 6 months'], ['365', 'Last 12 months']];
+const CA_COL = ['#B7791F', '#9B2C2C', '#718096', '#B83280', '#DD6B20', '#3182CE', '#6B46C1'];
+const CA_HOLD = 'Includes cashback on hold. It can still change.';
+const CA_ST = { live: ['Live', 'ok'], accepted: ['Scheduled', 'info'], completed: ['Completed', 'out'] };
+const caYmd = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+const CA_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const caDm = (dt) => `${dt.getDate()} ${CA_MON[dt.getMonth()]}`;
+const caNet = (bin) => (/^4/.test(bin) ? 'VISA' : /^(5[1-5]|2[2-7])/.test(bin) ? 'MC' : /^6/.test(bin) ? 'DISC' : 'CARD');
+const caBin = (bin) => `${String(bin).slice(0, 4)} ${String(bin).slice(4, 6)}** **** ****`;
+const caPct = (a, b) => (b ? `${(a / b * 100).toFixed(1)}%` : '–');
+const caAed = (n) => 'AED&nbsp;' + nf(Math.round(n));
+const caTip = (t, inner) => `<span class="ca-tip" tabindex="0" role="img" aria-label="${esc(t)}" data-tip="${esc(t)}">${inner}</span>`;
+const caInfo = (t) => caTip(t, ic('ph:info', 'ca-i'));
+const caHoldIc = (on = true) => (on ? caTip(CA_HOLD, ic('ph:hourglass', 'ca-h')) : '');
+const CA_CSS = `<style>
+#app{--ca-muted:#62686e}
+.ca-meta{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:var(--ca-muted)}
+.ca-filters{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.ca-pop{position:relative}
+.ca-fbtn{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 12px;border:1px solid var(--color-grey-30);border-radius:8px;background:#fff;font-size:14px;color:var(--ca-muted);cursor:pointer;white-space:nowrap}
+.ca-fbtn b{font-weight:600;color:var(--color-grey-900);max-width:12rem;overflow:hidden;text-overflow:ellipsis}
+.ca-fbtn:hover,.ca-fbtn[aria-expanded=true]{border-color:var(--ca-muted)}
+.ca-fbtn:focus-visible,.ca-opt:focus-visible,.ca-tab:focus-visible,.ca-sort:focus-visible,.ca-seg button:focus-visible,.ca-tip:focus-visible{outline:2px solid var(--color-primary-500);outline-offset:2px}
+.ca-menu{position:absolute;z-index:40;top:calc(100% + 4px);left:0;min-width:21rem;max-width:26rem;max-height:22rem;overflow:auto;padding:4px;background:#fff;border:1px solid var(--color-grey-30);border-radius:10px;box-shadow:0 10px 30px rgba(12,21,30,.12)}
+.ca-mh{padding:8px 10px 4px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ca-muted)}
+.ca-sep{height:1px;margin:4px 0;background:var(--color-grey-30)}
+.ca-opt{display:flex;width:100%;align-items:center;gap:10px;padding:7px 10px;border-radius:6px;font-size:14px;color:var(--color-grey-900);text-align:left;cursor:pointer}
+.ca-opt:hover{background:var(--color-grey-20)}
+.ca-cb{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;flex-shrink:0;border:1px solid var(--color-grey-100);border-radius:4px;color:#fff}
+.ca-cb.on{background:var(--color-primary-500);border-color:var(--color-primary-500)}
+.ca-ol{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ca-om{flex-shrink:0;font-size:12px;color:var(--ca-muted)}
+.ca-date:hover,.ca-date:focus-within{border-color:var(--ca-muted)}
+.ca-date{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 10px 0 12px;cursor:pointer;border:1px solid var(--color-grey-30);border-radius:8px;background:#fff}
+.ca-date select{appearance:none;-webkit-appearance:none;padding-right:22px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath fill='%2362686e' d='M213.66 101.66l-80 80a8 8 0 0 1-11.32 0l-80-80a8 8 0 0 1 11.32-11.32L128 164.69l74.34-74.35a8 8 0 0 1 11.32 11.32z'/%3E%3C/svg%3E") right 2px center/14px no-repeat}
+.ca-date select,.ca-date input{height:36px;border:0;background-color:transparent;font-size:14px;font-weight:500;color:var(--color-grey-900);cursor:pointer;outline:none}
+.ca-tabs{display:flex;gap:28px;overflow-x:auto;border-bottom:1px solid var(--color-grey-30)}
+.ca-tab{padding:10px 0;margin-bottom:-1px;border-bottom:2px solid transparent;font-size:16px;font-weight:500;color:var(--ca-muted);white-space:nowrap;cursor:pointer}
+.ca-tab:hover{color:var(--color-grey-700)}
+.ca-tab[aria-selected=true]{color:var(--color-secondary-300);font-weight:600;border-color:var(--color-secondary-300)}
+.ca-kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(15.5rem,1fr));gap:16px}
+.ca-kpi{display:flex;flex-direction:column;gap:6px;min-height:7.5rem;padding:16px;border:1px solid var(--color-grey-30);border-radius:14px;background:linear-gradient(139deg,rgba(10,99,77,.08),rgba(10,99,77,.019)),#fff}
+.ca-kl{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:500;color:var(--color-grey-700)}
+.ca-kic{margin-left:auto;display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:8px;background:var(--color-primary-10);color:var(--color-primary-500)}
+.ca-kv{display:flex;align-items:center;gap:8px;margin-top:auto;font-size:clamp(24px,2.1vw,32px);white-space:nowrap;line-height:1.1;font-weight:600;letter-spacing:-.02em;color:var(--color-grey-900);font-variant-numeric:tabular-nums}
+.ca-ks{font-size:13px;font-weight:500;color:var(--ca-muted)}
+.ca-tip{position:relative;display:inline-flex;align-items:center;cursor:help}
+.ca-tip:hover::after,.ca-tip:focus-visible::after{content:attr(data-tip);position:absolute;z-index:50;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);width:max-content;max-width:16rem;padding:6px 8px;border-radius:6px;background:var(--color-grey-900);color:#fff;font-size:12px;font-weight:500;line-height:1.35;letter-spacing:0;white-space:normal}
+.ca-i{width:15px;height:15px;color:var(--ca-muted)}
+.ca-h{width:15px;height:15px;flex-shrink:0;color:var(--color-warning-300)}
+.ca-card{border:1px solid var(--color-grey-30);border-radius:14px;background:#fff;padding:20px 24px}
+.ca-ch{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}
+.ca-ct{display:flex;align-items:center;gap:6px;font-size:17px;font-weight:600;color:var(--color-grey-900)}
+.ca-cs{font-size:13px;font-weight:500;color:var(--ca-muted)}
+.ca-seg{display:inline-flex;padding:3px;border:1px solid var(--color-grey-30);border-radius:9px}
+.ca-seg button{height:32px;padding:0 12px;border-radius:6px;font-size:14px;font-weight:500;color:var(--color-grey-700);cursor:pointer}
+.ca-seg button[aria-pressed=true]{background:var(--color-primary-500);color:#fff}
+.ca-leg{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;font-size:13px;color:var(--color-grey-700)}
+.ca-leg span{display:inline-flex;align-items:center;gap:6px}
+.ca-leg i{display:inline-block;width:14px;height:0;border-top:2px solid}
+.ca-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--color-grey-30);font-size:13px;color:var(--ca-muted)}
+.ca-empty{display:flex;align-items:center;justify-content:center;height:16rem;border-radius:10px;background:var(--color-grey-10);font-size:14px;font-weight:500;color:var(--ca-muted)}
+.ca-tw{overflow-x:auto;border:1px solid var(--color-grey-30);border-radius:10px}
+.ca-t{width:100%;border-collapse:collapse;font-size:14px}
+.ca-t th{height:42px;padding:0 14px;background:var(--color-grey-10);border-bottom:1px solid var(--color-grey-30);font-size:13px;font-weight:500;color:var(--color-grey-400);text-align:left;white-space:nowrap}
+.ca-t td{height:52px;padding:0 14px;border-bottom:1px solid var(--color-grey-30);color:var(--color-grey-900);white-space:nowrap}
+.ca-t .r{text-align:right;font-variant-numeric:tabular-nums}
+.ca-t tbody tr[data-href]{cursor:pointer}
+.ca-t tbody tr:hover{background:var(--color-grey-10)}
+.ca-t tfoot td{border-bottom:0;font-weight:600}
+.ca-sort{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+.ca-sort.on{color:var(--color-grey-900)}
+.ca-off{display:block;max-width:14rem;overflow:hidden;text-overflow:ellipsis}
+.ca-br{display:flex;align-items:center;gap:10px}
+.ca-br img{width:28px;height:28px;border-radius:6px;object-fit:contain;background:#fff}
+.ca-br span{max-width:14rem;overflow:hidden;text-overflow:ellipsis}
+.ca-net{display:inline-flex;align-items:center;justify-content:center;width:40px;height:26px;border:1px solid var(--color-grey-30);border-radius:6px;font-size:10px;font-weight:800;letter-spacing:.02em;color:#1a1f71}
+.ca-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:var(--color-grey-700)}
+.ca-fun{display:flex;flex-direction:column;gap:18px}
+.ca-fr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:4px 16px}
+.ca-fl{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:500;color:var(--color-grey-900)}
+.ca-fl svg{width:20px;height:20px;color:var(--color-primary-500)}
+.ca-fp{font-size:13px;color:var(--ca-muted)}
+.ca-fv{min-width:3.5rem;font-size:16px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.ca-fb{grid-column:1/-1;height:6px;border-radius:3px;background:var(--color-grey-20);overflow:hidden}
+.ca-fb i{display:block;height:100%;border-radius:3px;background:var(--color-primary-500)}
+@media (max-width:640px){.ca-kpi{min-height:0;padding:14px}.ca-card{padding:16px}.ca-tabs{gap:20px}.ca-tab{font-size:15px}.ca-fr{grid-template-columns:minmax(0,1fr) auto}.ca-fp{grid-column:1/-1;order:3}}
+</style>`;
+
 function reports() {
-  const s = S.rep, n = s.period, f = n / 12;
-  /* CLO campaigns only. Affiliate results are on their own page, Affiliate Analytics (Dennis, 11 Dec 2026). */
-  const all = camps().filter((c) => ['live', 'accepted', 'completed'].includes(c.status) && (!c.kind || c.kind === 'clo'));   // accepted = Scheduled: listed with zeros until it goes live (15 Dec 2026)
-  const brands = [...new Set(all.map((c) => c.brand))];
-  const sel = s.sel || 'all';
-  const chosen = sel === 'all' ? all : sel.startsWith('prog:') ? all.filter((c) => progOf(c) === sel.slice(5)) : sel.startsWith('brand:') ? all.filter((c) => c.brand === sel.slice(6)) : all.filter((c) => 'camp:' + c.id === sel);
-  const T = pickTab(s, [['perf', 'Performance'], ['cashback', 'Cashback'], ['tx', 'Transactions'], ['reasons', 'Reason Codes', 1], ['sla', 'Turnaround & SLA', 1]]);
-  const progs = [...new Set(all.map(progOf))];
-  const opts = [['all', 'All campaigns']].concat(progs.map((x) => ['prog:' + x, 'Programme: ' + x])).concat(brands.map((x) => ['brand:' + x, 'All ' + x + ' campaigns'])).concat(all.map((c) => ['camp:' + c.id, c.brand + ' · ' + c.name]));
-  /* Sample figures for each campaign. Every total is the sum of the selected campaigns. */
-  const from = txFrom(n);
-  const st = (c) => { const t = txTotals(c, campTxData(c).rows, from); const acts = c.activations || 0; return { c, aud: c.audience || 0, views: Math.max(c.views || 0, acts), acts, q: t.q, qn: t.qn, spend: Math.round(t.spend), acc: t.acc, rev: t.rev, hold: t.hold, pay: t.pay }; };   // from the campaign transactions
-  const R = chosen.map(st); const sum = (key) => R.reduce((a, r) => a + r[key], 0);
-  const one = chosen.length === 1 ? chosen[0] : null;
-  const head = `<div class="flex flex-wrap items-end justify-between gap-3"><div class="flex flex-wrap items-end gap-3" data-req="CL-10.19 CL-10.5 OM-7.3 OM-7.6 LAF-182"><div style="min-width:18rem">${field('rep.sel', 'Programme, brand or campaign', select('rep.sel', opts, sel))}</div><div class="w-44">${field('rep.period', 'Period', select('rep.period', [[3, 'Last 3 months'], [6, 'Last 6 months'], [12, 'Last 12 months']], n))}</div></div><div class="flex items-center gap-2" data-req="LAF-175 OM-7.6"><button type="button" class="${BTN_OUT}" data-x="export" data-v="CSV">${ic('ph:download-simple', 'size-4')} Export CSV</button><button type="button" class="${BTN_OUT}" data-x="export" data-v="PDF">${ic('ph:download-simple', 'size-4')} Export PDF</button>${P() ? `<button type="button" class="${BTN_OUT}" data-x="toast" data-v="Scheduled delivery is set." data-req="CL-10.29 CL-10.31">${ic('ph:calendar-blank', 'size-4')} Schedule</button>${tagP('CL-10.29 CL-10.31')}` : ''}${tagB('LAF-175 OM-7.6')}</div></div>${P() ? `<p class="flex items-center gap-2 text-xs font-medium text-grey-100" data-req="CL-10.14"><span class="size-2 rounded-full bg-primary-300"></span>Data to yesterday. Last successful run 06:04 GST. ${tagP('CL-10.14')}</p>` : ''}<div>${tabs(s.tab, T, 'rtab')}</div>`;
-  const scope = one ? `${esc(one.brand)} · ${esc(one.name)}` : sel.startsWith('prog:') ? `${esc(sel.slice(5))} programme` : sel.startsWith('brand:') ? `All ${esc(sel.slice(6))} campaigns` : `All ${chosen.length} campaigns`;
+  const s = S.rep, H = HB(), today = H ? H.NDAYS - 1 : 0;
+  const tab = CA_TABS.some((t) => t[0] === s.tab) ? s.tab : (s.tab = 'overview');
+  /* Date range. Custom range keeps the dates the bank picked. */
+  let from, to = today;
+  if (s.range === 'custom') {
+    from = s.from ? Math.max(0, txDayOf(s.from + 'T12:00')) : today - 89;
+    to = s.to ? Math.min(today, txDayOf(s.to + 'T12:00')) : today;
+    if (from > to) [from, to] = [to, from];
+  } else from = Math.max(0, today - +s.range + 1);
+  const dOf = (d) => (H ? H.dayDate(d) : new Date());
+  /* Campaigns: card-linked offers that Lune sent and the bank accepted. Affiliate results are on Affiliate Analytics. */
+  const rank = { live: 0, accepted: 1, completed: 2 };
+  const all = camps().filter((c) => c.status in rank && (!c.kind || c.kind === 'clo')).sort((a, b) => rank[a.status] - rank[b.status]);
+  const brands = [...new Set(all.map((c) => c.brand))].sort((a, b) => a.localeCompare(b));
+  s.brands = s.brands.filter((b) => brands.includes(b));
+  const inBrand = s.brands.length ? all.filter((c) => s.brands.includes(c.brand)) : all;
+  s.camps = s.camps.filter((id) => inBrand.some((c) => c.id === id));
+  const chosen = s.camps.length ? inBrand.filter((c) => s.camps.includes(c.id)) : inBrand;
+  const K = dbCards().filter((k) => !k.archived);
+  s.cards = s.cards.filter((id) => K.some((k) => k.id === id));
+  const cardSet = s.cards.length ? new Set(s.cards) : null;
+  window.__caN = { camps: inBrand.length, brands: brands.length, cards: K.length };
+  /* A purchase from the wallet demo has no card product, so it counts under Other. A card filter leaves it out. */
+  const cardOf = (r) => (r.demo ? 0 : cardOfCust(r.cu));
+  const keep = (r) => r.dec === 'Qualified' && r.d >= from && r.d <= to && (!cardSet || cardSet.has(cardOf(r)));
+  const held = (K2) => K.filter((k) => K2.includes(k.id)).reduce((a, k) => a + (k.holders || 0), 0);
+  const share = (c) => { if (!cardSet) return 1; const tgt = c.selected && c.selected.length ? c.selected : K.map((k) => k.id); return held(tgt.filter((id) => cardSet.has(id))) / Math.max(1, held(tgt)); };
+  const R = chosen.map((c) => {
+    const rows = H ? campTxData(c).rows.filter(keep) : [], hold = c.refund || 30, cu = new Set();
+    let cb = 0, spend = 0, onHold = false;
+    rows.forEach((r) => { cb += r.cb; spend += r.amt; cu.add(r.demo ? 'w:' + r.demo.customer_ref : r.cu); if (!r.demo && today - r.d < hold) onHold = true; });
+    const f = share(c), reached = Math.round((c.audience || 0) * f), acts = Math.round((c.activations || 0) * f);
+    return { c, rows, hold, cu, red: rows.length, cb, spend, onHold, reached, acts, views: Math.max(Math.round((c.views || 0) * f), acts) };
+  });
+  const sum = (k) => R.reduce((a, r) => a + r[k], 0);
+  const T = { reached: sum('reached'), acts: sum('acts'), views: sum('views'), red: sum('red'), cb: sum('cb'), spend: sum('spend'), onHold: R.some((r) => r.onHold && r.red), rewarded: new Set(R.flatMap((r) => [...r.cu])).size };
+
+  /* Header and filters */
+  const check = ic('ph:check-bold', 'size-3');
+  const opt = (k, id, label, meta, on) => `<button type="button" role="option" aria-selected="${on}" class="ca-opt" data-x="capick" data-v="${k}|${esc(id)}"><span class="ca-cb${on ? ' on' : ''}">${on ? check : ''}</span><span class="ca-ol">${label}</span>${meta ? `<span class="ca-om">${meta}</span>` : ''}</button>`;
+  const pop = (k, label, head, sel, allMeta, items) => {
+    const open = s.open === k, cur = !sel.length ? 'All' : sel.length === 1 ? esc(items.find((x) => x[0] === sel[0])?.[1] || '1 selected') : `${sel.length} selected`;
+    return `<div class="ca-pop" data-pop><button type="button" class="ca-fbtn" data-x="capop" data-v="${k}" aria-haspopup="listbox" aria-expanded="${open}">${label}: <b>${cur}</b>${ic('ph:caret-down', 'size-3.5')}</button>${open ? `<div class="ca-menu" role="listbox" aria-multiselectable="true" aria-label="${head}"><p class="ca-mh">${head}</p>${opt(k, 'all', `All ${head.toLowerCase()}`, allMeta, !sel.length)}<div class="ca-sep"></div>${items.map((x) => opt(k, x[0], esc(x[1]), x[2], sel.includes(x[0]))).join('')}</div>` : ''}</div>`;
+  };
+  const liveN = inBrand.filter((c) => c.status === 'live').length;
+  const filters = `<div class="ca-filters">
+    ${pop('camps', 'Campaigns', 'Campaigns', s.camps, `${inBrand.length} offers · ${liveN} live`, inBrand.map((c) => [c.id, c.name, (CA_ST[c.status] || [c.status])[0]]))}
+    ${pop('brands', 'Brands', 'Brands', s.brands, `${brands.length} brands`, brands.map((b) => [b, b, '']))}
+    ${pop('cards', 'Cards', 'Card programs', s.cards, `${K.length} programs`, K.map((k) => [k.id, k.name, `${caNet(k.bin) === 'MC' ? 'Mastercard' : caNet(k.bin) === 'VISA' ? 'Visa' : 'Card'} · ${String(k.bin).slice(0, 4)} ${String(k.bin).slice(4, 6)}`]))}
+    <label class="ca-date">${ic('ph:calendar-blank', 'size-4 text-grey-400')}<select data-x="set" data-k="rep.range" aria-label="Date range">${CA_RANGES.map((x) => `<option value="${x[0]}"${s.range === x[0] ? ' selected' : ''}>${x[1]}</option>`).join('')}</select></label>
+    ${s.range === 'custom' ? `<label class="ca-date"><span class="ca-cs">From</span><input type="date" data-x="set" data-k="rep.from" value="${caYmd(dOf(from))}" max="${caYmd(dOf(today))}" aria-label="From"></label><label class="ca-date"><span class="ca-cs">To</span><input type="date" data-x="set" data-k="rep.to" value="${caYmd(dOf(to))}" max="${caYmd(dOf(today))}" aria-label="To"></label>` : ''}
+  </div>`;
+  const tabsBar = `<div class="ca-tabs" role="tablist">${CA_TABS.map(([k, l]) => `<button type="button" role="tab" class="ca-tab" aria-selected="${tab === k}" data-x="rtab" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const kcard = (label, icon, value, sub, info = '', hold = false) => `<div class="ca-kpi"><div class="ca-kl">${label}${info ? caInfo(info) : ''}<span class="ca-kic">${ic(icon, 'size-5')}</span></div><div class="ca-kv">${value}${caHoldIc(hold)}</div><div class="ca-ks">${sub}</div></div>`;
+  const cardBox = (title, sub, right, body, info = '') => `<section class="ca-card"><div class="ca-ch"><div><h3 class="ca-ct">${title}${info ? caInfo(info) : ''}</h3>${sub ? `<p class="ca-cs">${sub}</p>` : ''}</div>${right}</div>${body}</section>`;
+  const csvBtn = (k) => `<button type="button" class="${BTN_OUT} h-9 px-4" data-x="caexport" data-v="${k}">Export CSV</button>`;
+  window.__caCSV = window.__caCSV || {};
   let b = '';
-  if (s.tab === 'perf') {
-    b += KPIS([kpi('Audience', 'ph:users-three-fill', nf(sum('aud')), 'Customers with a selected card', 'CL-10.1 CL-10.18 OM-7.1'), kpi('Offer Views', 'ph:eye-fill', nf(sum('views')), `Last ${n} months`, 'CL-10.1'), kpi('Activations', 'ph:user-circle-check-fill', nf(sum('acts')), (sum('views') ? `${(sum('acts') / sum('views') * 100).toFixed(1)}% of views` : 'No views yet'), 'CL-10.1'), kpi('Qualifying Purchases', 'ph:seal-check-fill', nf(sum('q')), `${aed0(sum('spend'))} spend`, 'CL-10.1')]);
-    { const F = [['Offer seen', sum('views'), 'CL-10.3'], ['Activated', sum('acts'), 'CL-10.3'], ['Qualifying purchase', sum('q'), 'CL-10.3'], ['Cashback earned', sum('qn'), 'CL-10.15']]; b += card('Offer Funnel', `${scope}`, tagB('CL-10.4 OM-7.2'), `<div class="flex flex-col gap-3">${F.map((x, i) => `<div class="grid items-center gap-3" style="grid-template-columns:9.5rem minmax(0,1fr) 5.5rem" data-req="${x[2]}"><span class="text-sm font-semibold text-grey-600">${x[0]}</span>${bar(x[1] / F[0][1] * 100)}<span class="text-right text-sm font-semibold text-grey-900">${nf(x[1])}<br><span class="text-xs font-medium text-grey-100">${i ? (x[1] / F[i - 1][1] * 100).toFixed(1) + '%' : '100%'}</span></span></div>`).join('')}</div>`); }
-    { /* Performance Over Time (15 Dec 2026): months from the start of the period to today, from each campaign's own data, so the bars add up to the figures above.
-         Qualifying purchases: the campaign's transaction rows (the same rows as the Transactions tab). Activations: each campaign's activations spread over the days it was live. */
-      const H = HB(), today = H ? H.NDAYS - 1 : 0, keyOf = (d) => { const x = H.dayDate(d); return x.getFullYear() * 12 + x.getMonth(); };
-      const k0 = H ? keyOf(from) : 0, nb = H ? keyOf(today) - k0 + 1 : 1, A = Array(nb).fill(0), Q = Array(nb).fill(0);
-      if (H) R.forEach((r) => {
-        campTxData(r.c).rows.forEach((x) => { if (x.d >= from && x.d <= today && x.dec !== 'Rejected') Q[keyOf(x.d) - k0]++; });
-        const d0 = Math.max(from, txDayOf(r.c.start)), d1 = Math.min(today, txDayOf(r.c.end));
-        if (r.acts && d1 >= d0 && ['live', 'completed'].includes(r.c.status)) for (let d = d0; d <= d1; d++) A[keyOf(d) - k0] += r.acts / (d1 - d0 + 1);
-      });
-      { let run = 0, done = 0; for (let i = 0; i < nb; i++) { run += A[i]; const v = Math.round(run) - done; done += v; A[i] = v; } }   // whole numbers that keep the total
-      const lab = Array.from({ length: nb }, (_, i) => { const k = k0 + i, mo = new Date(Math.floor(k / 12), k % 12, 1).toLocaleString('en-US', { month: 'short' }); return nb > 12 && (i === 0 || i === nb - 1) ? `${mo} ’${String(Math.floor(k / 12)).slice(2)}` : mo; });
-      const mx = Math.max(...A, ...Q, 1), px = (v) => (v ? Math.max(2, Math.round(v / mx * 150)) : 0);
-      const bar = (v, col) => `<span class="flex flex-col items-center justify-end gap-1" style="width:42%"><span class="font-semibold text-grey-400" style="font-size:10px;line-height:1">${v ? nf(v) : ''}</span><span style="height:${px(v)}px;width:100%;background:${col};border-radius:3px 3px 0 0"></span></span>`;
-      b += card('Performance Over Time', `${scope} · activations and qualifying purchases by month`, tagB('CL-10.2'), (A.some((v) => v) || Q.some((v) => v)
-        ? `<div class="flex items-end gap-2" style="height:12rem">${A.map((v, i) => `<div class="flex h-full min-w-0 flex-1 flex-col justify-end gap-1" data-req="CL-10.2" title="${lab[i]}: ${nf(v)} activations, ${nf(Q[i])} qualifying purchases"><div class="flex items-end justify-center gap-0.5">${bar(v, 'var(--color-primary-500)')}${bar(Q[i], 'var(--color-primary-300)')}</div><span class="text-center text-xs font-medium text-grey-100">${lab[i]}</span></div>`).join('')}</div>`
-        : `<div class="flex items-center justify-center rounded-lg bg-grey-10 text-sm font-medium text-grey-400" style="height:12rem">No activations or purchases in this period yet.</div>`) +
-        `<div class="flex gap-4 text-xs font-medium text-grey-400"><span class="flex items-center gap-1.5"><i style="width:10px;height:10px;border-radius:2px;background:var(--color-primary-500)"></i>Activations · ${nf(A.reduce((x, y) => x + y, 0))}</span><span class="flex items-center gap-1.5"><i style="width:10px;height:10px;border-radius:2px;background:var(--color-primary-300)"></i>Qualifying purchases · ${nf(Q.reduce((x, y) => x + y, 0))}</span></div>`); }
-    b += card('Results by Campaign', `${scope} · last ${n} months`, tagB('CL-10.1 CL-10.5 CL-10.7 CL-10.18 OM-7.1') + (P() ? tagP('CL-10.5 CL-10.12 CL-10.13') : ''), table(['Campaign', 'Programme', 'Audience', 'Views', 'Activations', 'Activation rate', 'Qualifying', 'Spend', 'Reward earned'], R.map((r) => ({ cells: [`<span class="font-semibold text-grey-900">${esc(r.c.brand)}</span> · ${esc(r.c.name)}`, badge(progOf(r.c), 'out'), nf(r.aud), nf(r.views), nf(r.acts), r.views ? (r.acts / r.views * 100).toFixed(1) + '%' : '–', nf(r.q), aed0(r.spend), curOf(r.c) === 'points' ? ptsTxt(toPts(r.acc)) : aed0(r.acc)] })), [2, 3, 4, 5, 6, 7, 8]), false);
-  } else if (s.tab === 'cashback') {
-    /* Each programme has one reward currency (LAF-11). A points programme never accrues payable cashback.
-       Columns follow the programme in the filter above. A mixed selection keeps one table and labels each row. */
-    const Rc = R.filter((r) => curOf(r.c) === 'cash'), Rp = R.filter((r) => curOf(r.c) === 'points');
-    const add = (A, k) => A.reduce((a, r) => a + r[k], 0);
-    const cashAcc = add(Rc, 'acc'), cashRev = add(Rc, 'rev'), cashHold = add(Rc, 'hold'), cashPay = add(Rc, 'pay');
-    const pAcc = toPts(add(Rp, 'acc')), pRev = toPts(add(Rp, 'rev')), pHold = toPts(add(Rp, 'hold')), pRel = toPts(add(Rp, 'pay'));
-    const pRedeem = Math.round(pRel * REDEEM_SHARE), pOut = pRel - pRedeem;
-    const redeemAed = pRedeem / PTS_AED, liabAed = pOut / PTS_AED;
-    const onlyCash = !Rp.length, onlyPts = !Rc.length;
-    /* A redemption belongs to the member, not to one campaign. Redemption figures show for a whole programme only. */
-    const progScope = sel === 'all' || sel.startsWith('prog:');
-    if (onlyCash) b += KPIS([kpi('Accrued', 'ph:coins-fill', aed0(sum('acc')), `Last ${n} months`, 'CL-10.15'), kpi('Reversed', 'ph:arrow-counter-clockwise', aed0(sum('rev')), 'Refunds in the hold period', 'CL-7.9'), kpi('In Hold', 'ph:hourglass', aed0(sum('hold')), 'Refunds can still reverse it', 'CL-7.7'), kpi('Payable', 'ph:wallet', aed0(sum('pay')), 'Past the hold period', 'CL-7.1 LAF-183')]);
-    else if (onlyPts) b += KPIS([kpi('Points Accrued', 'ph:coins-fill', ptsShort(pAcc), `Last ${n} months`, 'LAF-121'), kpi('Points Reversed', 'ph:arrow-counter-clockwise', ptsShort(pRev), 'Refunds in the hold period', 'LAF-117 CL-7.9'), kpi('Points Pending', 'ph:hourglass', ptsShort(pHold), 'In the hold period. Refunds can still reverse them', 'CL-7.7'), progScope ? kpi('Points Outstanding', 'ph:wallet', ptsShort(pOut), `Liability ${aed0(liabAed)} at 100 points = AED 1`, 'LAF-124 LAF-112') : kpi('Points Released', 'ph:wallet', ptsShort(pRel), `Money value ${aed0(pRel / PTS_AED)} at 100 points = AED 1`, 'LAF-124 LAF-112')]);
-    else b += KPIS([kpi('Cash Payable', 'ph:money-wavy-fill', aed0(cashPay + redeemAed), 'Cashback payable plus redeemed points', 'CL-7.1 LAF-183'), kpi('Cashback In Hold', 'ph:hourglass', aed0(cashHold), 'Cashback programmes only', 'CL-7.7'), kpi('Points Outstanding', 'ph:wallet', ptsShort(pOut), `Liability ${aed0(liabAed)} at 100 points = AED 1`, 'LAF-124 LAF-112'), kpi('Points Redeemed', 'ph:seal-check-fill', ptsShort(pRedeem), `${aed0(redeemAed)} payable cash`, 'LAF-112 LAF-116')]);
-    if (onlyPts && progScope) b += card('Redemptions', '', tagB('LAF-112 LAF-116 CL-7.1'),
-      `<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">${kvTile('Points redeemed', ptsTxt(pRedeem), 'LAF-112 LAF-116')}${kvTile('Redemption value', '100 points = AED 1', 'LAF-112')}${kvTile('Cash payable from redemptions', aed0(redeemAed), 'CL-7.1 LAF-183')}</div>`);
-    if (!one) {
-      const nm = (r) => `<span class="font-semibold text-grey-900">${esc(r.c.brand)}</span> · ${esc(r.c.name)}`;
-      const strong = (v) => `<span class="font-semibold text-grey-900">${v}</span>`;
-      const head = onlyCash ? ['Campaign', 'Programme', 'Accrued', 'Reversed', 'In hold', 'Payable']
-        : onlyPts ? ['Campaign', 'Programme', 'Points accrued', 'Points reversed', 'Points pending', 'Points released', 'Money value']
-        : ['Campaign', 'Programme', 'Accrued', 'Reversed', 'Pending', 'Released', 'Money value'];
-      const rows = onlyCash ? R.map((r) => ({ cells: [nm(r), badge(progOf(r.c), 'out'), aed0(r.acc), aed0(-r.rev), aed0(r.hold), strong(aed0(r.pay))] }))
-        : R.map((r) => { const pt = curOf(r.c) === 'points';
-          return { cells: [nm(r), badge(progOf(r.c), 'out'), pt ? ptsTxt(toPts(r.acc)) : aed0(r.acc), '−' + (pt ? ptsTxt(toPts(r.rev)) : aed0(r.rev)), pt ? ptsTxt(toPts(r.hold)) : aed0(r.hold), strong(pt ? ptsTxt(toPts(r.pay)) : aed0(r.pay)), aed0(pt ? r.pay : r.hold + r.pay)] }; });
-      const title = onlyCash ? 'Payable Cashback by Campaign' : onlyPts ? 'Points by Campaign' : 'Settlement by Campaign';
-      const sub = onlyCash ? `${scope} · last ${n} months`
-        : onlyPts ? `${scope} · last ${n} months. Money value is what the points are worth if every member redeems them.`
-        : `${scope} · last ${n} months. Cashback campaigns settle in AED. Points campaigns settle when the member redeems.`;
-      b += card(title, sub, tagB('LAF-171 LAF-183 CL-10.15' + (onlyCash ? '' : ' LAF-124')), table(head, rows, onlyCash ? [2, 3, 4, 5] : [2, 3, 4, 5, 6]), false);
+
+  if (tab === 'overview') {
+    b += `<div class="ca-kpis">${[
+      kcard('Live offers', 'ph:seal-percent', nf(chosen.filter((c) => c.status === 'live').length), `Of ${nf(chosen.length)} offer${chosen.length === 1 ? '' : 's'}`),
+      kcard('Cardholders reached', 'ph:users-three-fill', nf(T.reached), 'Could see an offer'),
+      kcard('Activations', 'ph:user-circle-check-fill', nf(T.acts), 'Offers activated'),
+      kcard('Activation rate', 'ph:seal-check-fill', caPct(T.acts, T.reached), 'Activations ÷ reached'),
+      kcard('Redemptions', 'ph:article-fill', nf(T.red), 'Purchases with cashback', 'Purchases that earned cashback.', T.onHold),
+      kcard('Cardholders rewarded', 'ph:hand-coins-fill', nf(T.rewarded), 'Earned cashback', 'Cardholders with at least one cashback purchase.', T.onHold),
+      kcard('Cashback earned (net)', 'ph:credit-card-fill', caAed(T.cb), 'Accrued minus reversed', 'Cashback accrued minus cashback reversed.', T.onHold),
+      kcard('Spend at merchants', 'ph:money-wavy-fill', caAed(T.spend), 'Spend by cardholders', 'Total amount of the purchases that earned cashback.', T.onHold),
+    ].join('')}</div>`;
+    /* Campaign Performance: one point for each day, week or month of the period. */
+    const n = to - from + 1, gran = n <= 31 ? 'day' : n <= 120 ? 'week' : 'month';
+    const keyOf = (d) => (gran === 'day' ? d - from : gran === 'week' ? Math.floor((d - from) / 7) : (() => { const x = dOf(d); return x.getFullYear() * 12 + x.getMonth(); })());
+    const k0 = keyOf(from), nb = keyOf(to) - k0 + 1;
+    const labs = Array.from({ length: nb }, (_, i) => { if (gran === 'month') { const k = k0 + i; return CA_MON[k % 12]; } return caDm(dOf(from + i * (gran === 'week' ? 7 : 1))); });
+    const met = s.metric === 'red' ? 'red' : 'cb';
+    const ser = R.map((r) => { const v = Array(nb).fill(0), h = Array(nb).fill(false); r.rows.forEach((x) => { const i = keyOf(x.d) - k0; v[i] += met === 'cb' ? x.cb : 1; if (!x.demo && today - x.d < r.hold) h[i] = true; }); return { r, v: v.map((y) => Math.round(y * 100) / 100), h, tot: v.reduce((a, y) => a + y, 0) }; });
+    const allV = labs.map((_, i) => Math.round(ser.reduce((a, x) => a + x.v[i], 0) * 100) / 100), allH = labs.map((_, i) => ser.some((x) => x.h[i]));
+    const shown = ser.length === 1 ? [] : ser.length <= 7 ? ser : ser.slice().sort((a, b2) => b2.tot - a.tot).slice(0, 6);
+    const has = allV.some((y) => y > 0);
+    const legend = `<div class="ca-leg"><span><i style="border-color:var(--color-primary-500)"></i>All offers</span>${shown.map((x, i) => `<span><i style="border-color:${CA_COL[i % CA_COL.length]}"></i>${esc(x.r.c.name)}</span>`).join('')}</div>`;
+    const foot = `<div class="ca-foot"><span class="ca-leg" style="margin:0"><span><i style="border-color:var(--color-grey-700)"></i>Final</span><span><i style="border-color:var(--color-grey-700);border-top-style:dashed"></i>On hold</span></span><span>${ser.length > 7 ? `Showing the 6 offers with the most ${met === 'cb' ? 'cashback' : 'redemptions'}. Pick campaigns to see others. ` : ''}Dashed points include cashback on hold and can still change.</span></div>`;
+    const seg = `<div class="ca-seg" role="group" aria-label="Chart metric"><button type="button" data-x="cametric" data-v="cb" aria-pressed="${met === 'cb'}">Cashback earned</button><button type="button" data-x="cametric" data-v="red" aria-pressed="${met === 'red'}">Redemptions</button></div>`;
+    b += cardBox('Campaign Performance', `${gran === 'day' ? 'Daily' : gran === 'week' ? 'Weekly' : 'Monthly'} · ${caDm(dOf(from))} – ${caDm(dOf(to))}`, seg,
+      has ? `<div style="position:relative;height:18rem"><canvas id="ca-chart" role="img" aria-label="Campaign Performance. ${gran === 'week' ? 'Weekly' : gran === 'day' ? 'Daily' : 'Monthly'} ${met === 'cb' ? 'cashback earned' : 'redemptions'}"></canvas></div>${legend}${foot}`
+        : `<div class="ca-empty">No ${met === 'cb' ? 'cashback' : 'redemptions'} in this period.</div>`,
+      'Totals for each day, week or month of the selected period. Hover a point to see each offer. Dashed points include cashback on hold.');
+    if (has) {
+      const dash = (H2) => ({ borderDash: (ctx) => (H2[ctx.p1DataIndex] ? [5, 4] : undefined) });
+      const fmt = (y) => (met === 'cb' ? 'AED ' + nf(Math.round(y)) : nf(y));
+      const ds = [{ label: 'All offers', data: allV, borderColor: '#0a634d', backgroundColor: '#0a634d', borderWidth: 2.5, segment: dash(allH), h: allH }]
+        .concat(shown.map((x, i) => ({ label: x.r.c.name, data: x.v, borderColor: CA_COL[i % CA_COL.length], backgroundColor: CA_COL[i % CA_COL.length], borderWidth: 1.5, segment: dash(x.h), h: x.h })));
+      setTimeout(() => {
+        const el = document.getElementById('ca-chart'); if (!el || !window.Chart) return;
+        if (window.__caChart) window.__caChart.destroy();
+        Chart.defaults.font.family = '"Plus Jakarta Sans", sans-serif';
+        window.__caChart = new Chart(el, { type: 'line', data: { labels: labs, datasets: ds.map((d) => ({ ...d, tension: 0, pointRadius: 0, pointHoverRadius: 4, pointHitRadius: 8 })) },
+          options: { maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
+            plugins: { legend: { display: false }, tooltip: { backgroundColor: '#fff', titleColor: '#0c151e', bodyColor: '#383f47', footerColor: '#e07731', borderColor: '#ececed', borderWidth: 1, padding: 10, boxPadding: 4, usePointStyle: true,
+              callbacks: { label: (c) => ` ${c.dataset.label}: ${fmt(c.raw)}`, footer: (it) => (it.some((c) => c.dataset.h[c.dataIndex]) ? 'Includes cashback on hold' : '') } } },
+            scales: { y: { beginAtZero: true, border: { display: false }, grid: { color: '#ececed' }, ticks: { color: '#7c8186', maxTicksLimit: 5, precision: 0, callback: (y) => fmt(y) } },
+              x: { grid: { display: false }, border: { color: '#ececed' }, ticks: { color: '#7c8186', maxRotation: 0, autoSkipPadding: 12 } } } } });
+      }, 0);
     }
-    const cashL = [['Qualifying transactions', nf(add(Rc, 'q')), 'CL-2.27'], ['Cashback calculated', aed0(cashAcc), 'CL-7.1'], ['Reversed (refunds in hold)', aed0(-cashRev), 'CL-7.9'], ['Still in hold', aed0(-cashHold), 'CL-7.7'], ['Released to payable', aed0(cashPay), 'CL-7.1'], ['Sent in the cashback file', aed0(cashPay), 'CL-7.5']];
-    const ptsL = [['Qualifying transactions', nf(add(Rp, 'q')), 'CL-2.27'], ['Points issued', ptsTxt(pAcc), 'LAF-121'], ['Points reversed (refunds in hold)', '−' + ptsTxt(pRev), 'LAF-117 CL-7.9'], ['Points in the hold period', '−' + ptsTxt(pHold), 'CL-7.7'], ['Points released to the member', ptsTxt(pRel), 'CL-7.1']].concat(progScope ? [['Points redeemed', '−' + ptsTxt(pRedeem), 'LAF-112 LAF-116'], ['Points outstanding', ptsTxt(pOut), 'LAF-124'], ['Liability at 100 points = AED 1', aed0(liabAed), 'LAF-124 LAF-112'], ['Cash payable from redemptions', aed0(redeemAed), 'CL-7.1 LAF-183']] : [['Money value at 100 points = AED 1', aed0(pRel / PTS_AED), 'LAF-124 LAF-112']]);
-    const L = onlyCash ? cashL.concat([['Difference', 'AED 0', 'CL-7.14']])
-      : onlyPts ? (progScope ? ptsL.concat([['Sent in the cashback file', aed0(redeemAed), 'CL-7.5'], ['Difference', 'AED 0', 'CL-7.14']]) : ptsL)
-      : [[`Cashback programmes: ${[...new Set(Rc.map((r) => progOf(r.c)))].join(', ')}`, '', '', 1]].concat(cashL, [[`Points programmes: ${[...new Set(Rp.map((r) => progOf(r.c)))].join(', ')}`, '', '', 1]], ptsL, [['Cash payable, both programmes', aed0(cashPay + redeemAed), 'CL-7.1 CL-7.14']]);
-    b += card('Reconciliation', `${scope}`, tagB('CL-7.14 CL-10.16 LAF-59' + (onlyCash ? '' : ' LAF-170')), reconList(L));
-  } else if (s.tab === 'tx') {
-    b += (S.rcg ? reasonGlossary() : '') + card('Transactions', `${scope}`, `<button type="button" class="${BTN_OUT}" data-x="rcg">Reason codes</button><button type="button" class="${BTN_OUT}" data-x="export" data-v="CSV" data-req="LAF-175">${ic('ph:download-simple', 'size-4')} Export CSV</button>` + tagB('CL-9.3 LAF-168 LAF-169'), txTable(chosen, from, 'r' + sel + n, !one), false);
-  } else if (s.tab === 'reasons') {
-    const RC = [['not_activated', 41], ['below_min_spend', 22], ['terminal_mismatch', 14], ['outside_dates', 9], ['cap_customer', 7], ['budget_used', 4], ['card_bin_not_selected', 3]].map(([k, n]) => [REASONS[k][0], n, k]);
-    b += card('Why Purchases Did Not Earn', `${scope}`, tagP('CL-10.11 CL-10.10'), `<div class="flex flex-col gap-3">${RC.map((x) => `<div class="grid items-center gap-3" style="grid-template-columns:minmax(10rem,15rem) minmax(0,1fr) 6rem"><span class="text-sm">${reasonText(x[2])}</span>${bar(x[1] / 45 * 100)}<span class="text-right text-sm font-semibold text-grey-900">${x[1]}%</span></div>`).join('')}</div>`);
-  } else if (s.tab === 'sla') {
-    b += card('Campaign Turnaround', '', tagP('CL-10.33 OM-11.12'), `<div class="flex flex-col gap-3">${[['Merchant request to Lune review', 1.2, 2], ['Lune review to your decision', 2.6, 3], ['Your acceptance to live', 0.8, 1]].map((x) => `<div class="grid items-center gap-3" style="grid-template-columns:minmax(12rem,16rem) minmax(0,1fr) 8rem"><span class="text-sm font-semibold text-grey-600">${x[0]}</span>${bar(x[1] / 3.2 * 100)}<span class="text-right text-sm font-semibold text-grey-900">${x[1]} days<br><span class="text-xs font-medium ${x[1] <= x[2] ? 'text-primary-400' : 'text-error-300'}">Target ${x[2]}, ${x[1] <= x[2] ? 'met' : 'missed'}</span></span></div>`).join('')}</div>`);
+  } else if (tab === 'offers') {
+    const so = s.sort, key = { act: (r) => (r.reached ? r.acts / r.reached : -1), red: (r) => r.red };
+    const rows = so.k ? R.slice().sort((a, b2) => (key[so.k](a) - key[so.k](b2)) * so.dir) : R;
+    const sortH = (k, l) => `<button type="button" class="ca-sort${so.k === k ? ' on' : ''}" data-x="casort" data-v="${k}" aria-label="Sort by ${l}">${l}${ic(so.k !== k ? 'ph:arrows-down-up' : so.dir < 0 ? 'ph:sort-descending' : 'ph:sort-ascending', 'size-3.5')}</button>`;
+    const stB = (c) => { const x = CA_ST[c.status] || [c.status, 'out']; return badge(x[0], x[1]); };
+    window.__caCSV.offers = [['Offer', 'Brand', 'Status', 'Activation rate', 'Redemptions', 'Spend (AED)', 'Cashback earned (AED)']].concat(rows.map((r) => [r.c.name, r.c.brand, (CA_ST[r.c.status] || [r.c.status])[0], caPct(r.acts, r.reached), r.red, Math.round(r.spend), Math.round(r.cb)]), [['Total', '', '', caPct(T.acts, T.reached), T.red, Math.round(T.spend), Math.round(T.cb)]]);
+    b += cardBox('Offer Performance', '', csvBtn('offers'), `<div class="ca-tw"><table class="ca-t"><thead><tr><th>Offer</th><th>Brand</th><th>Status</th><th class="r">${sortH('act', 'Activation rate')}</th><th class="r">${sortH('red', 'Redemptions')}</th><th class="r">Spend</th><th class="r">Cashback earned</th></tr></thead>
+      <tbody>${rows.map((r) => `<tr data-href="#/pulse/offers/dispatch/${r.c.id}" tabindex="0" aria-label="Open ${esc(r.c.brand)} · ${esc(r.c.name)}"><td><span class="ca-off" title="${esc(r.c.name)}">${esc(r.c.name)}</span></td><td><span class="ca-br">${r.c.logo ? `<img src="${r.c.logo}" alt="">` : ''}<span>${esc(r.c.brand)}</span></span></td><td>${stB(r.c)}</td><td class="r">${caPct(r.acts, r.reached)}</td><td class="r">${nf(r.red)}</td><td class="r">${caAed(r.spend)}</td><td class="r"><span style="display:inline-flex;align-items:center;gap:6px">${caHoldIc(r.onHold && r.red > 0)}${caAed(r.cb)}</span></td></tr>`).join('') || `<tr><td colspan="7" style="text-align:center;color:var(--ca-muted)">No offers match these filters.</td></tr>`}</tbody>
+      <tfoot><tr><td>Total</td><td></td><td></td><td class="r">${caPct(T.acts, T.reached)}</td><td class="r">${nf(T.red)}</td><td class="r">${caAed(T.spend)}</td><td class="r"><span style="display:inline-flex;align-items:center;gap:6px">${caHoldIc(T.onHold)}${caAed(T.cb)}</span></td></tr></tfoot></table></div>`);
+  } else if (tab === 'insights') {
+    const F = [['Cardholders reached', 'ph:users-three-fill', T.reached, '', 'Cardholders who could see an offer.'], ['Offer views', 'ph:eye-fill', T.views, `${caPct(T.views, T.reached)} of cardholders reached`], ['Activations', 'ph:user-circle-check-fill', T.acts, `${caPct(T.acts, T.views)} of offer views`], ['Cardholders rewarded', 'ph:hand-coins-fill', T.rewarded, `${caPct(T.rewarded, T.acts)} of activations`]];
+    b += cardBox('Engagement funnel', 'From audience reach to cardholder rewards', '', `<div class="ca-fun">${F.map((x) => `<div class="ca-fr"><span class="ca-fl">${ic(x[1])}${x[0]}${x[4] ? caInfo(x[4]) : ''}</span><span class="ca-fp">${x[3]}</span><span class="ca-fv">${nf(x[2])}</span><span class="ca-fb"><i style="width:${T.reached ? Math.max(x[2] ? 1 : 0, Math.round(x[2] / T.reached * 1000) / 10) : 0}%"></i></span></div>`).join('')}</div>`);
+  } else {
+    /* Attributed to the card used for each purchase. Purchases from the wallet demo have no card product: Other. */
+    const by = new Map(), add = (id, r) => { const o = by.get(id) || { red: 0, cb: 0, hold: false }; o.red++; o.cb += r.cb; if (!r.demo && today - r.d < (r.hold || 30)) o.hold = true; by.set(id, o); };
+    R.forEach((x) => x.rows.forEach((r) => add(cardOf(r), { ...r, hold: x.hold })));
+    const list = (cardSet ? K.filter((k) => cardSet.has(k.id)) : K).map((k) => ({ k, ...(by.get(k.id) || { red: 0, cb: 0, hold: false }) }));
+    const other = by.get(0) || { red: 0, cb: 0, hold: false };
+    const anyHold = list.some((x) => x.hold) || other.hold;
+    window.__caCSV.cards = [['Card program', 'First six digits (BIN)', 'Redemptions', 'Cashback earned (AED)']].concat(list.map((x) => [x.k.name, String(x.k.bin), x.red, Math.round(x.cb)]), cardSet ? [] : [['Other', '', other.red, Math.round(other.cb)]], [['Total', '', T.red, Math.round(T.cb)]]);
+    const cbCell = (v, h) => `<span style="display:inline-flex;align-items:center;gap:6px">${caHoldIc(h)}${caAed(v)}</span>`;
+    b += cardBox('Performance by card program', 'Attributed to the card used for each purchase', `<div style="display:flex;align-items:center;gap:12px">${anyHold ? `<span class="ca-cs" style="display:inline-flex;align-items:center;gap:6px">${ic('ph:hourglass', 'ca-h')}Includes cashback on hold</span>` : ''}${csvBtn('cards')}</div>`,
+      `<div class="ca-tw"><table class="ca-t"><thead><tr><th>Card program</th><th>First six digits (BIN)</th><th class="r">Redemptions</th><th class="r">Cashback earned</th></tr></thead><tbody>
+      ${list.map((x) => `<tr><td><span class="ca-br"><span class="ca-net">${caNet(x.k.bin)}</span><span>${esc(x.k.name)}</span></span></td><td class="ca-mono">${caBin(x.k.bin)}</td><td class="r">${nf(x.red)}</td><td class="r">${cbCell(x.cb, x.hold && x.red > 0)}</td></tr>`).join('')}
+      ${cardSet ? '' : `<tr><td><span class="ca-br"><span class="ca-net" style="color:var(--color-grey-400)">${ic('ph:credit-card', 'size-4')}</span><span>Other</span></span></td><td class="ca-mono">–</td><td class="r">${nf(other.red)}</td><td class="r">${cbCell(other.cb, other.hold && other.red > 0)}</td></tr>`}
+      </tbody><tfoot><tr><td>Total</td><td></td><td class="r">${nf(T.red)}</td><td class="r">${cbCell(T.cb, T.onHold)}</td></tr></tfoot></table></div>`,
+      'Each purchase counts under the card program of the card that paid. Other: purchases with no card program, such as wallet demo purchases.');
   }
-  return `<div class="flex flex-col gap-6 pb-8">${pageHead('Campaign Analytics', '', legend())}${head}${b}</div>`;
+  const upd = `${caDm(new Date())} ${new Date().getFullYear()}`;
+  return `${CA_CSS}<div class="flex flex-col gap-6 pb-8">${pageHead('Campaign Analytics', 'Monitor offer performance and the value delivered to your cardholders.')}<p class="ca-meta" style="margin-top:-12px">${ic('ph:calendar-check', 'size-4')}Last updated ${upd}</p>${filters}${tabsBar}${b}</div>`;
 }
 
 /* ---------- Campaign details: Rules tab (Build 01, bank view) ---------- */
@@ -2554,6 +2697,8 @@ const toast = (m) => { if (window.__TOAST) window.__TOAST('success', m); };
 const setPath = (key, v) => { const k = key.split('.'); let o = k[0] === 'rule' ? S.rules[curId()] : S; const ks = k[0] === 'rule' ? k.slice(1) : k; ks.slice(0, -1).forEach((x) => { o = o[x]; }); o[ks[ks.length - 1]] = v; };
 const getPath = (key) => { const k = key.split('.'); let o = k[0] === 'rule' ? S.rules[curId()] : S; (k[0] === 'rule' ? k.slice(1) : k).forEach((x) => { o = o[x]; }); return o; };
 const curId = () => +((location.hash.match(/dispatch\/(\d+)/) || [])[1] || 0);
+document.addEventListener('click', (e) => { if (S.rep.open && !e.target.closest('[data-pop]')) { S.rep.open = null; if (!e.target.closest('[data-x]')) rerender(); } }, true);   // Campaign Analytics filter menus
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.rep.open) { S.rep.open = null; rerender(); } });
 document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-x]'); if (!t) return;
   const x = t.dataset.x, v = t.dataset.v;
@@ -2569,7 +2714,12 @@ document.addEventListener('click', (e) => {
   if (x === 'entry') S.settle.entry = v || null;
   if (x === 'vtab') S.svc.tab = v;
   if (x === 'pgpick') { const [cid, nm] = v.split('|'); S.pgSel[cid] = nm; }
-  if (x === 'rtab') S.rep.tab = v;
+  if (x === 'rtab') { S.rep.tab = v; S.rep.open = null; }
+  if (x === 'capop') S.rep.open = S.rep.open === v ? null : v;
+  if (x === 'capick') { const [k, id] = v.split('|'), L = S.rep[k]; if (id === 'all') S.rep[k] = []; else { const val = k === 'brands' ? id : +id, i = L.indexOf(val); if (i >= 0) L.splice(i, 1); else L.push(val); if (L.length >= ((window.__caN || {})[k] || Infinity)) S.rep[k] = []; } }
+  if (x === 'casort') { const so = S.rep.sort; if (so.k === v) so.dir = -so.dir; else { so.k = v; so.dir = -1; } }
+  if (x === 'cametric') S.rep.metric = v;
+  if (x === 'caexport') { const rows = (window.__caCSV || {})[v] || []; const csv = rows.map((r) => r.map((c) => /[",\n]/.test(String(c)) ? '"' + String(c).replace(/"/g, '""') + '"' : c).join(',')).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `campaign-analytics-${v === 'cards' ? 'card-programs' : 'offer-performance'}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); return toast('CSV exported.'); }
   if (x === 'ctab') S.svc.ctab = v;
   if (x === 'ptab') S.prog.tab = v;
   if (x === 'gsel') { const [i, a] = v.split(':'), g = S.game[+i]; g.st = a === 'on' ? 'Selected' : a === 'no' ? 'Declined' : 'Stopped'; if (window.__PS_GSEL) window.__PS_GSEL(g); toast(a === 'on' ? g.name + ' selected. It goes live on its start date.' : a === 'no' ? g.name + ' declined. Lune is told.' : g.name + ' stopped. Customers keep what they earned.'); }
@@ -2631,7 +2781,7 @@ document.addEventListener('change', (e) => {
   if (t.dataset.x === 'set' && /^aan\./.test(t.dataset.k)) { setPath(t.dataset.k, t.value); S.aan.page = 1; rerender(); }
   if (t.dataset.x === 'set' && t.dataset.k === 'svc.qtype') { S.svc.qtype = t.value; rerender(); }
   if (t.dataset.x === 'set' && t.dataset.k === 'rc.pid') { S.rc.pid = t.value; S.rcq.page = 1; S.rcq.ask = ''; rerender(); }
-  if (t.dataset.x === 'set') { if (t.dataset.k === 'rep.period') { S.rep.period = +t.value; rerender(); } if (t.dataset.k === 'rep.sel') { S.rep.sel = t.value; rerender(); } if (t.dataset.k === 'prog.pid') { S.prog.pid = t.value; rerender(); } }
+  if (t.dataset.x === 'set') { if (t.dataset.k === 'rep.range') { S.rep.range = t.value; rerender(); } if (t.dataset.k === 'rep.from' || t.dataset.k === 'rep.to') { S.rep[t.dataset.k.slice(4)] = t.value; S.rep.range = 'custom'; rerender(); } if (t.dataset.k === 'prog.pid') { S.prog.pid = t.value; rerender(); } }
 });
 document.addEventListener('submit', (e) => {
   const f = e.target.closest('[data-form]'); if (!f) return;
