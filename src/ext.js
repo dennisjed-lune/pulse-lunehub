@@ -529,7 +529,7 @@ const flagsCard = (on) => card('Feature Flags', '', tagB('LAF-6 LAF-11'),
 function programme() {
   const s = S.prog; s.pid ||= 'nova';
   const pg = LH_PROGS.find((x) => x.id === s.pid) || LH_PROGS[0];
-  const pick = `<div class="flex flex-wrap items-end gap-3"><div style="min-width:18rem">${field('prog.pid', 'Programme', select('prog.pid', LH_PROGS.map((x) => [x.id, x.name + ' · ' + x.kind]), pg.id))}</div><p class="pb-2 text-sm font-medium text-grey-100">${LH_PROGS.length} programmes in your bank. Lune operations sets them up. You see each one here.</p></div>`;
+  const pick = `<div class="flex flex-wrap items-end gap-3"><div style="min-width:18rem">${field('prog.pid', 'Programme', select('prog.pid', LH_PROGS.map((x) => [x.id, x.name + ' · ' + x.kind]), pg.id))}</div></div>`;
   if (pg.id !== 'nova') {
     const r2 = progRec(pg.id), T2 = [['overview', 'Overview']].concat(r2.mods.tiers ? [['tiers', 'Tiers']] : []); if (!T2.some((t) => t[0] === s.tab)) s.tab = 'overview';
     let b2 = '';
