@@ -77,7 +77,7 @@ const legend = () => `<div data-legend class="flex flex-wrap items-center gap-2 
 const S = {
   settle: { tab: 'runs', filter: 'all', entry: null, schedule: 'daily', path: 'api', rebateFile: true, vff: false, amount: 'settled', currency: 'offer', dcc: 'exclude', merchantConfirm: false,
     failed: [{ id: 'CB-77120931', cust: 'CUS-88D2B7', amount: 32.4, camp: "Vapiano · Pasta Nights", error: 'Card closed', tries: 1, status: 'Retry scheduled' }, { id: 'CB-77120944', cust: 'CUS-2B71F0', amount: 18.0, camp: 'Maestro Pizza · Fresh Lunch Cashback', error: 'Account blocked', tries: 3, status: 'Needs decision' }, { id: 'CB-77119820', cust: 'CUS-5C0D33', amount: 9.6, camp: 'Grandiose · Weekly Groceries', error: 'Timeout at core banking', tries: 2, status: 'Credited on retry' }] },
-  svc: { tab: 'customer', qtype: 'tx', q: 'NB-TX-8822-1200', found: true, cust: 'CUS-7F3A21', tx: 'NB-TX-8822-1200', pick: false, gw: { amt: '', reason: '', err: '' }, gwList: [], role: 'bank',
+  svc: { tab: 'customer', qtype: 'tx', q: '', found: false, cust: '', tx: '', pick: false, gw: { amt: '', reason: '', err: '' }, gwList: [], role: 'bank',
     alerts: { file: true, run: true, reject: true, settle: false, budget: true } },
   rep: { tab: 'perf', period: 12, sel: 'all' },
   rules: {}
@@ -276,7 +276,7 @@ const TXS = [
   { id: 'NB-TX-8790-1123', date: '20 days ago', merchant: 'Coffee Planet', amount: 122.67, camp: 'Morning Rewards', decision: 'Reversed', cb: -18.0, code: 'refund_in_hold' },
   { id: 'NB-TX-8770-0019', date: '24 days ago', merchant: 'Maestro Pizza', amount: 41, camp: 'Fresh Lunch Cashback', decision: 'Rejected', cb: 0, code: 'terminal_mismatch' }];
 const TRACE = {
-  'NB-TX-8822-1200': [[1, 'Merchant matches: Maestro Pizza', ''], [1, 'Terminal in campaign: TID-33101 (in store)', ''], [1, 'Card product selected: Nova Platinum', ''], [1, 'Inside campaign dates', ''], [1, 'Customer activated the offer', ''], [0, 'Below minimum spend: AED 18.00 of AED 25.00', 'below_min_spend']],
+  'NB-TX-8822-1200': [[1, 'Merchant matches: Maestro Pizza', ''], [1, 'Terminal in campaign: TID-33101 (in store)', ''], [1, 'Card product selected: Nova Platinum', ''], [1, 'Inside campaign dates', ''], [1, 'Customer activated the offer', ''], [0, 'Below minimum spend: AED 18.00 of AED 35.00', 'below_min_spend']],
   'NB-TX-8820-9031': [[1, "Merchant matches: Vapiano", ''], [1, 'Terminal in campaign: TID-21103 (online)', ''], [1, 'Card product selected: Nova Platinum', ''], [1, 'Inside campaign dates', ''], [0, 'Customer did not activate the offer', 'not_activated']],
   'NB-TX-8812-4471': [[1, 'Merchant matches: Maestro Pizza', ''], [1, 'Terminal in campaign: TID-33101 (in store)', ''], [1, 'Card product selected: Nova Debit', ''], [1, 'Inside campaign dates', ''], [1, 'Customer activated the offer', ''], [1, 'Above minimum spend AED 25.00', ''], [1, '15% of AED 25.00 = AED 3.75. In hold for 30 days', '']],
   'NB-TX-8790-1123': [[1, 'Qualified: AED 18.40 cashback', ''], [0, 'Refund of AED 120.00 inside the hold period', 'refund_in_hold'], [1, 'Reversal entry CB-77120877 for −AED 18.00, linked to the original', '']],
