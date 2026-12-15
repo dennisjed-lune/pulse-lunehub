@@ -1610,10 +1610,10 @@ const CA_CSS = `<style>
 .ca-filters{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .ca-pop{position:relative}
 .ca-fbtn{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 12px;border:1px solid var(--color-grey-30);border-radius:8px;background:#fff;font-size:14px;color:var(--ca-muted);cursor:pointer;white-space:nowrap}
-.ca-fbtn b{font-weight:600;color:var(--color-grey-900);max-width:12rem;overflow:hidden;text-overflow:ellipsis}
+.ca-fbtn b{font-weight:600;color:var(--color-grey-900);max-width:18rem;overflow:hidden;text-overflow:ellipsis}
 .ca-fbtn:hover,.ca-fbtn[aria-expanded=true]{border-color:var(--ca-muted)}
 .ca-fbtn:focus-visible,.ca-opt:focus-visible,.ca-tab:focus-visible,.ca-sort:focus-visible,.ca-seg button:focus-visible,.ca-tip:focus-visible{outline:2px solid var(--color-primary-500);outline-offset:2px}
-.ca-menu{position:absolute;z-index:40;top:calc(100% + 4px);left:0;min-width:21rem;max-width:26rem;max-height:22rem;overflow:auto;padding:4px;background:#fff;border:1px solid var(--color-grey-30);border-radius:10px;box-shadow:0 10px 30px rgba(12,21,30,.12)}
+.ca-menu{position:absolute;z-index:40;top:calc(100% + 4px);left:0;min-width:22rem;max-width:30rem;max-height:22rem;overflow:auto;padding:4px;background:#fff;border:1px solid var(--color-grey-30);border-radius:10px;box-shadow:0 10px 30px rgba(12,21,30,.12)}
 .ca-mh{padding:8px 10px 4px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ca-muted)}
 .ca-sep{height:1px;margin:4px 0;background:var(--color-grey-30)}
 .ca-opt{display:flex;width:100%;align-items:center;gap:10px;padding:7px 10px;border-radius:6px;font-size:14px;color:var(--color-grey-900);text-align:left;cursor:pointer}
@@ -1726,7 +1726,7 @@ function reports() {
   };
   const liveN = inBrand.filter((c) => c.status === 'live').length;
   const filters = `<div class="ca-filters">
-    ${pop('camps', 'Campaigns', 'Campaigns', s.camps, `${inBrand.length} offers · ${liveN} live`, inBrand.map((c) => [c.id, c.name, (CA_ST[c.status] || [c.status])[0]]))}
+    ${pop('camps', 'Campaigns', 'Campaigns', s.camps, `${inBrand.length} offers · ${liveN} live`, inBrand.map((c) => [c.id, `${c.brand} · ${c.name}`, (CA_ST[c.status] || [c.status])[0]]))}
     ${pop('brands', 'Brands', 'Brands', s.brands, `${brands.length} brands`, brands.map((b) => [b, b, '']))}
     ${pop('cards', 'Cards', 'Card programs', s.cards, `${K.length} programs`, K.map((k) => [k.id, k.name, `${caNet(k.bin) === 'MC' ? 'Mastercard' : caNet(k.bin) === 'VISA' ? 'Visa' : 'Card'} · ${String(k.bin).slice(0, 4)} ${String(k.bin).slice(4, 6)}`]))}
     <label class="ca-date">${ic('ph:calendar-blank', 'size-4 text-grey-400')}<select data-x="set" data-k="rep.range" aria-label="Date range">${CA_RANGES.map((x) => `<option value="${x[0]}"${s.range === x[0] ? ' selected' : ''}>${x[1]}</option>`).join('')}</select></label>
@@ -1760,7 +1760,7 @@ function reports() {
     const allV = labs.map((_, i) => Math.round(ser.reduce((a, x) => a + x.v[i], 0) * 100) / 100), allH = labs.map((_, i) => ser.some((x) => x.h[i]));
     const shown = ser.length === 1 ? [] : ser.length <= 7 ? ser : ser.slice().sort((a, b2) => b2.tot - a.tot).slice(0, 6);
     const has = allV.some((y) => y > 0);
-    const legend = `<div class="ca-leg"><span><i style="border-color:var(--color-primary-500)"></i>All offers</span>${shown.map((x, i) => `<span><i style="border-color:${CA_COL[i % CA_COL.length]}"></i>${esc(x.r.c.name)}</span>`).join('')}</div>`;
+    const legend = `<div class="ca-leg"><span><i style="border-color:var(--color-primary-500)"></i>All offers</span>${shown.map((x, i) => `<span><i style="border-color:${CA_COL[i % CA_COL.length]}"></i>${esc(x.r.c.brand)} · ${esc(x.r.c.name)}</span>`).join('')}</div>`;
     const foot = `<div class="ca-foot"><span class="ca-leg" style="margin:0"><span><i style="border-color:var(--color-grey-700)"></i>Final</span><span><i style="border-color:var(--color-grey-700);border-top-style:dashed"></i>On hold</span></span><span>${ser.length > 7 ? `Showing the 6 offers with the most ${met === 'cb' ? 'cashback' : 'redemptions'}. Pick campaigns to see others. ` : ''}Dashed points include cashback on hold and can still change.</span></div>`;
     const seg = `<div class="ca-seg" role="group" aria-label="Chart metric"><button type="button" data-x="cametric" data-v="cb" aria-pressed="${met === 'cb'}">Cashback earned</button><button type="button" data-x="cametric" data-v="red" aria-pressed="${met === 'red'}">Redemptions</button></div>`;
     b += cardBox('Campaign Performance', `${gran === 'day' ? 'Daily' : gran === 'week' ? 'Weekly' : 'Monthly'} · ${caDm(dOf(from))} – ${caDm(dOf(to))}`, seg,
@@ -1771,7 +1771,7 @@ function reports() {
       const dash = (H2) => ({ borderDash: (ctx) => (H2[ctx.p1DataIndex] ? [5, 4] : undefined) });
       const fmt = (y) => (met === 'cb' ? 'AED ' + nf(Math.round(y)) : nf(y));
       const ds = [{ label: 'All offers', data: allV, borderColor: '#0a634d', backgroundColor: '#0a634d', borderWidth: 2.5, segment: dash(allH), h: allH }]
-        .concat(shown.map((x, i) => ({ label: x.r.c.name, data: x.v, borderColor: CA_COL[i % CA_COL.length], backgroundColor: CA_COL[i % CA_COL.length], borderWidth: 1.5, segment: dash(x.h), h: x.h })));
+        .concat(shown.map((x, i) => ({ label: `${x.r.c.brand} · ${x.r.c.name}`, data: x.v, borderColor: CA_COL[i % CA_COL.length], backgroundColor: CA_COL[i % CA_COL.length], borderWidth: 1.5, segment: dash(x.h), h: x.h })));
       setTimeout(() => {
         const el = document.getElementById('ca-chart'); if (!el || !window.Chart) return;
         if (window.__caChart) window.__caChart.destroy();
