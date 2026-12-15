@@ -1630,11 +1630,13 @@ const CA_CSS = `<style>
 .ca-tab{padding:10px 0;margin-bottom:-1px;border-bottom:2px solid transparent;font-size:16px;font-weight:500;color:var(--ca-muted);white-space:nowrap;cursor:pointer}
 .ca-tab:hover{color:var(--color-grey-700)}
 .ca-tab[aria-selected=true]{color:var(--color-secondary-300);font-weight:600;border-color:var(--color-secondary-300)}
-.ca-kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(15.5rem,1fr));gap:16px}
-.ca-kpi{display:flex;flex-direction:column;gap:6px;min-height:7.5rem;padding:16px;border:1px solid var(--color-grey-30);border-radius:14px;background:linear-gradient(139deg,rgba(10,99,77,.08),rgba(10,99,77,.019)),#fff}
+.ca-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+@media (max-width:1279px){.ca-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.ca-kpis{grid-template-columns:minmax(0,1fr)}}
+.ca-kpi{container-type:inline-size;display:flex;flex-direction:column;gap:6px;min-height:7.5rem;padding:16px;border:1px solid var(--color-grey-30);border-radius:14px;background:linear-gradient(139deg,rgba(10,99,77,.08),rgba(10,99,77,.019)),#fff}
 .ca-kl{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:500;color:var(--color-grey-700)}
 .ca-kic{margin-left:auto;display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:8px;background:var(--color-primary-10);color:var(--color-primary-500)}
-.ca-kv{display:flex;align-items:center;gap:8px;margin-top:auto;font-size:clamp(24px,2.1vw,32px);white-space:nowrap;line-height:1.1;font-weight:600;letter-spacing:-.02em;color:var(--color-grey-900);font-variant-numeric:tabular-nums}
+.ca-kv{display:flex;align-items:center;gap:8px;margin-top:auto;font-size:clamp(20px,11cqi,32px);white-space:nowrap;line-height:1.1;font-weight:600;letter-spacing:-.02em;color:var(--color-grey-900);font-variant-numeric:tabular-nums}
 .ca-ks{font-size:13px;font-weight:500;color:var(--ca-muted)}
 .ca-tip{position:relative;display:inline-flex;align-items:center;cursor:help}
 .ca-tip:hover::after,.ca-tip:focus-visible::after{content:attr(data-tip);position:absolute;z-index:50;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);width:max-content;max-width:16rem;padding:6px 8px;border-radius:6px;background:var(--color-grey-900);color:#fff;font-size:12px;font-weight:500;line-height:1.35;letter-spacing:0;white-space:normal}
