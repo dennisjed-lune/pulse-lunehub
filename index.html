@@ -1556,7 +1556,7 @@ const reconList = (L) => `<div class="flex flex-col">${L.map((l, i) => l[3]
 function reports() {
   const s = S.rep, n = s.period, f = n / 12;
   /* CLO campaigns only. Affiliate results are on their own page, Affiliate Analytics (Dennis, 11 Dec 2026). */
-  const all = camps().filter((c) => ['live', 'completed'].includes(c.status) && (!c.kind || c.kind === 'clo'));
+  const all = camps().filter((c) => ['live', 'accepted', 'completed'].includes(c.status) && (!c.kind || c.kind === 'clo'));   // accepted = Scheduled: listed with zeros until it goes live (15 Dec 2026)
   const brands = [...new Set(all.map((c) => c.brand))];
   const sel = s.sel || 'all';
   const chosen = sel === 'all' ? all : sel.startsWith('prog:') ? all.filter((c) => progOf(c) === sel.slice(5)) : sel.startsWith('brand:') ? all.filter((c) => c.brand === sel.slice(6)) : all.filter((c) => 'camp:' + c.id === sel);
@@ -2806,7 +2806,7 @@ window.__PULSE_DB = () => DB;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { /* private mode */ } };
 
 const UI = {
-  list: { q: '', sort: { PENDING: ['date', 'asc'], ACCEPTED: ['date', 'asc'], COMPLETED: ['date', 'asc'], REJECTED: ['date', 'asc'] } },
+  list: { q: '', sort: { PENDING: ['date', 'asc'], ACCEPTED: ['date', 'desc'], COMPLETED: ['date', 'asc'], REJECTED: ['date', 'asc'] } },   // Accepted: newest live date first, so a campaign just accepted is at the top (15 Dec 2026)
   cards: { q: '', net: 'all', sort: ['name', 'asc'] },
   detailTab: 'overview',
   midOpen: {},
