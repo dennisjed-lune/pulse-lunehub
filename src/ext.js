@@ -405,7 +405,7 @@ const reconList = (L) => `<div class="flex flex-col">${L.map((l, i) => l[3]
 function reports() {
   const s = S.rep, n = s.period, f = n / 12;
   /* CLO campaigns only. Affiliate results are on their own page, Affiliate Analytics (Dennis, 11 Dec 2026). */
-  const all = camps().filter((c) => ['live', 'completed'].includes(c.status) && (!c.kind || c.kind === 'clo'));
+  const all = camps().filter((c) => ['live', 'accepted', 'completed'].includes(c.status) && (!c.kind || c.kind === 'clo'));   // accepted = Scheduled: listed with zeros until it goes live (15 Dec 2026)
   const brands = [...new Set(all.map((c) => c.brand))];
   const sel = s.sel || 'all';
   const chosen = sel === 'all' ? all : sel.startsWith('prog:') ? all.filter((c) => progOf(c) === sel.slice(5)) : sel.startsWith('brand:') ? all.filter((c) => c.brand === sel.slice(6)) : all.filter((c) => 'camp:' + c.id === sel);

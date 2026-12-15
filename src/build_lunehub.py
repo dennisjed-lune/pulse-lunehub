@@ -20,6 +20,8 @@ patch("[['/pulse/campaign-manager', 'Campaign Manager'], ['/pulse/card-managemen
 # 1a. Sidebar: CLO Manager groups Card Management and Campaign Analytics as its sub-items (Dennis, 11 Dec 2026)
 patch('      ${items.map(([href, l]) => `<li><a href="#${href}" data-sidebar="menu-sub-button" data-active="${path === href || path.startsWith(href + \'/\')}" class="${SUB}"><span>${l}</span></a></li>`).join(\'\')}',
       '      ${items.map(([href, l, kids]) => `<li><a href="#${href}" data-sidebar="menu-sub-button" data-active="${path === href || path.startsWith(href + \'/\')}" class="${SUB}"><span>${l}</span></a>${kids ? `<ul class="mt-1 flex flex-col gap-1 border-l border-grey-40 pl-2" style="margin-left:.75rem" aria-label="${l}">${kids.map(([h2, l2]) => `<li><a href="#${h2}" data-sidebar="menu-sub-button" data-active="${path === h2 || path.startsWith(h2 + \'/\')}" class="${SUB}"><span>${l2}</span></a></li>`).join(\'\')}</ul>` : \'\'}</li>`).join(\'\')}')
+# 1b. CLO Manager Accepted tab: newest live date first, so a campaign the bank just accepted is at the top (15 Dec 2026)
+patch("ACCEPTED: ['date', 'asc'], COMPLETED", "ACCEPTED: ['date', 'desc'], COMPLETED")
 # 2. Pulse app hooks: expose data and render; add the Rules tab on campaign details
 patch("if (!DB || DB.v !== 4) DB = seed();", "if (!DB || DB.v !== 4) DB = seed();\nwindow.__PULSE_DB = () => DB;")
 patch("const tabs = [['overview', 'Overview'], ['audience', 'Audience'], ['preview', 'Cardholder Preview']]",
