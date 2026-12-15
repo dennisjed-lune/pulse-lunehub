@@ -1287,7 +1287,7 @@ const hmix = (a, b) => { let h = Math.imul((a >>> 0) ^ 0x9e3779b9, 0x85ebca6b) ^
 const BIDX = {};
 const bIdx = (name) => { const H = HB(); if (!H) return -1; if (!(name in BIDX)) { const b = H.ALL.find((x) => x.name === name); BIDX[name] = b ? b.i : -1; } return BIDX[name]; };
 const txDayOf = (v) => { const H = HB(), d = new Date(v); d.setHours(0, 0, 0, 0); return H.NDAYS - 1 - Math.round((H.T0 - d) / 864e5); };
-const minSpendOf = (c) => +(((c.desc || '').match(/Minimum spend AED\s*([\d,]+)/) || [])[1] || '0').replace(/,/g, '');
+const minSpendOf = (c) => c.minSpend != null ? c.minSpend : +(((c.desc || '').match(/Minimum spend AED\s*([\d,]+)/) || [])[1] || '0').replace(/,/g, '');
 const capTxOf = (c) => Math.max(5, Math.round((c.cap || 0) * 0.4 / 5) * 5);   // the same cap per transaction the campaign page shows
 /* Each customer pays with one card product. The split follows the cardholders on Card Management. */
 const cardOfCust = (cu) => { const K = DB().cards || []; const tot = K.reduce((a, k) => a + (k.holders || 1), 0); let x = hmix(cu, 99) * tot; for (const k of K) { x -= (k.holders || 1); if (x < 0) return k.id; } return K.length ? K[K.length - 1].id : 0; };
@@ -1297,7 +1297,7 @@ const campTxData = (c) => {
   const empty = { rows: [], q: 0, qn: 0, spend: 0, acc: 0, rev: 0, hold: 0, pay: 0, cust: 0 };
   if (!H || bi < 0 || !['live', 'completed'].includes(c.status)) return empty;
   const buys = demoBuys(c);   // the wallet's demo purchases on this campaign (TECH-10898)
-  const key = [c.start, c.end, c.status, (c.selected || []).join('.'), c.activations, c.audience, c.cashback, c.cap, c.budget, c.refund, c.desc, buys.map((e) => e.reference).join('.')].join('|');
+  const key = [c.start, c.end, c.status, (c.selected || []).join('.'), c.activations, c.audience, c.cashback, c.cap, c.budget, c.refund, c.desc, c.minSpend, buys.map((e) => e.reference + (e.decision || '')).join('.')].join('|');
   if (TXC[c.id] && TXC[c.id].key === key) return TXC[c.id].all;
   const st0 = new Date(c.start), s0 = Math.max(0, txDayOf(c.start)), e0 = Math.min(H.NDAYS - 2, txDayOf(c.end)), startMin = txDayOf(c.start) === s0 ? st0.getHours() * 60 + st0.getMinutes() : 0;
   const min = minSpendOf(c), capTx = capTxOf(c), capCu = c.cap || Infinity, budget = c.budget || Infinity, pct = (c.cashback || 0) / 100;
@@ -1325,9 +1325,9 @@ const campTxData = (c) => {
     rows.push({ i, d, cu, amt, dec, why, cb });
   }
   buys.slice().reverse().forEach((e, k) => {   // oldest first. Posted at once, so no hold: the reward is what the wallet credited (100 points = AED 1)
-    const cb = e.cashback_aed != null ? +e.cashback_aed : Math.round(+e.points || 0) / 100;   // 019: the purchase keeps its cashback in AED
-    rows.push({ i: 2e9 + k, d: Math.max(s0, Math.min(H.NDAYS - 1, txDayOf(e.created_at))), cu: -1, amt: +e.spend_aed, dec: 'Qualified', why: '', cb, demo: e });
-    spent += cb;
+    const r = earnDecision(e, c);   // 019: cashback in AED. 021: the decision and the reason
+    rows.push({ i: 2e9 + k, d: Math.max(s0, Math.min(H.NDAYS - 1, txDayOf(e.created_at))), cu: -1, amt: +e.spend_aed, dec: r.rej ? 'Rejected' : 'Qualified', why: r.code, cb: r.cb, demo: e });
+    if (!r.rej) spent += r.cb;
   });
   rows.reverse();   // newest first
   const all = { rows, ...txTotals(c, rows, 0) };
@@ -1343,6 +1343,13 @@ const txTotals = (c, rows, from) => {
   return t;
 };
 const txFrom = (months) => { const H = HB(); return H ? Math.max(0, H.NDAYS - 1 - Math.round(months * 30.44)) : 0; };
+/* The decision on a purchase from Transaction Simulation (021): the store records it with the campaign rules.
+   A purchase from before 021 has none: below the minimum spend of a card-linked offer is rejected, as the store's backfill does. */
+const earnDecision = (e, c) => {
+  if (c === undefined) c = e.offer_kind === 'clo' ? camps().find((x) => x.sid === e.offer_id) || null : null;
+  const min = c ? minSpendOf(c) : 0, rej = e.decision ? e.decision === 'rejected' : !!(c && +e.spend_aed < min);
+  return { rej, code: rej ? (e.reason || 'below_min_spend') : '', min, cb: rej ? 0 : (e.cashback_aed != null ? +e.cashback_aed : Math.round(+e.points || 0) / 100), pts: rej ? 0 : +e.points || 0 };
+};
 const demoBuys = (c) => ((window.__LH_DEMO_BUYS || {})[c && c.sid] || []);
 const txWhen = (r) => { if (r.demo) { const t = new Date(r.demo.created_at), hm = t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), age = HB().NDAYS - 1 - r.d; return age === 0 ? `Today ${hm}` : age === 1 ? `Yesterday ${hm}` : t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); }
   const H = HB(), age = H.NDAYS - 1 - r.d, hm = `${String(Math.floor(H.tMin[r.i] / 60)).padStart(2, '0')}:${String(H.tMin[r.i] % 60).padStart(2, '0')}`; return age === 0 ? `Today ${hm}` : age === 1 ? `Yesterday ${hm}` : age < 30 ? `${age} days ago` : H.dayDate(r.d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
@@ -1429,7 +1436,7 @@ const TXS = [
 const TRACE = {
   'NB-TX-8822-1200': [[1, 'Merchant matches: Maestro Pizza', ''], [1, 'Terminal in campaign: TID-33101 (in store)', ''], [1, 'Card product selected: Nova Platinum', ''], [1, 'Inside campaign dates', ''], [1, 'Customer activated the offer', ''], [0, 'Below minimum spend: AED 18.00 of AED 35.00', 'below_min_spend']],
   'NB-TX-8820-9031': [[1, "Merchant matches: Vapiano", ''], [1, 'Terminal in campaign: TID-21103 (online)', ''], [1, 'Card product selected: Nova Platinum', ''], [1, 'Inside campaign dates', ''], [0, 'Customer did not activate the offer', 'not_activated']],
-  'NB-TX-8812-4471': [[1, 'Merchant matches: Maestro Pizza', ''], [1, 'Terminal in campaign: TID-33101 (in store)', ''], [1, 'Card product selected: Nova Debit', ''], [1, 'Inside campaign dates', ''], [1, 'Customer activated the offer', ''], [1, 'Above minimum spend AED 25.00', ''], [1, '15% of AED 25.00 = AED 3.75. In hold for 30 days', '']],
+  'NB-TX-8812-4471': [[1, 'Merchant matches: Maestro Pizza', ''], [1, 'Terminal in campaign: TID-33101 (in store)', ''], [1, 'Card product selected: Nova Debit', ''], [1, 'Inside campaign dates', ''], [1, 'Customer activated the offer', ''], [1, 'Above minimum spend: AED 45.00 of AED 35.00', ''], [1, '20% of AED 45.00 = AED 9.00. In hold for 30 days', '']],
   'NB-TX-8790-1123': [[1, 'Qualified: AED 18.40 cashback', ''], [0, 'Refund of AED 120.00 inside the hold period', 'refund_in_hold'], [1, 'Reversal entry CB-77120877 for −AED 18.00, linked to the original', '']],
   'NB-TX-8770-0019': [[1, 'Merchant matches: Maestro Pizza', ''], [0, 'Terminal not in campaign: TID-33188 (added after acceptance)', 'terminal_mismatch']] };
 /* Sample customers. Ledger rows: transaction date, posting date, type, description, points, tag rows, running balance. */
@@ -1498,6 +1505,29 @@ const memDemo = () => {   // the wallet customer this browser uses in the demo, 
   return live.length ? live.reduce((a, m) => (last(m) > last(a) ? m : a)) : MEMBERS['CUS-7F3A21'];
 };
 const memFind = (q) => { const v = (q || '').trim().toUpperCase().replace(/\s+/g, ''); return Object.values(MEMBERS).filter((m) => !v || m.id.includes(v) || m.id.replace('-', '').includes(v)); };
+/* Wallet purchases from Transaction Simulation (TECH-10898), in the shape of the sample purchases. */
+const svcWhen = (iso) => iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+const svcLive = () => ((window.__LH_SIM && window.__LH_SIM.earnings) || []).filter((e) => e.status === 'settled').map((e) => {
+  const c = e.offer_kind === 'clo' ? camps().find((x) => x.sid === e.offer_id) || null : null, r = earnDecision(e, c);
+  return { id: String(e.reference).split('-').slice(0, 3).join('-'), full: e.reference, date: svcWhen(e.settled_at || e.created_at), merchant: e.brand_name, camp: String(e.offer_title || '').split(' · ').slice(1).join(' · ') || e.offer_title || '',
+    amount: +e.spend_aed, decision: r.rej ? 'Rejected' : 'Qualified', code: r.code, cb: r.cb, pts: r.pts, min: r.min, pct: +e.reward_pct || 0, kind: e.offer_kind, cust: e.customer_ref, bank: e.bank_name, live: 1 };
+});
+const svcAll = () => TXS.concat(svcLive());
+const svcMin = (t) => t.min != null ? t.min : ((c) => (c ? minSpendOf(c) : 0))(camps().find((x) => x.name === t.camp));
+/* One search box for every kind of value: a transaction ID, a reward reference, a customer or wallet ID, a merchant or a campaign. */
+const svcRun = () => {
+  const s = S.svc, v = s.q.trim().toUpperCase(), all = svcAll(), up = (x) => String(x || '').toUpperCase();
+  const tx = all.find((t) => up(t.id) === v || up(t.full) === v || (t.live && rwdTx(t.id) === v));
+  let list = [];
+  if (CUSTS[v]) { s.cust = v; list = TXS; s.sub = `${v}, enrolled ${CUSTS[v].since}`; }
+  else if (/^WALLET-/.test(v)) { list = all.filter((t) => t.cust === v); s.cust = v; s.sub = `${v} · ${list.length ? esc(list[0].bank) + ' · ' : ''}${nf(list.length)} purchase${list.length === 1 ? '' : 's'} from Transaction Simulation`; }
+  else if (!tx) { list = all.filter((t) => up(t.merchant) === v || up(t.camp) === v || up(t.merchant + ' · ' + t.camp) === v); s.sub = `${nf(list.length)} purchases`; }
+  s.found = !!tx || list.length > 0 || v.startsWith('CB-');
+  s.pick = !tx && list.length > 1;
+  s.list = list.map((t) => t.id);
+  if (tx) s.tx = tx.id; else if (list.length === 1) s.tx = list[0].id;
+};
+const svcHint = () => { const w = svcLive()[0]; return `Try NB-TX-8822-1200 or CUS-7F3A21 in this sample${w ? `, or the wallet customer ${esc(w.cust)}` : ''}. Wallet purchases come from Transaction Simulation.`; };
 function service() {
   const s = S.svc;
   const T = pickTab(s, [['customer', 'Customer']]); s.tab = 'customer';
@@ -1507,22 +1537,25 @@ function service() {
     /* Customer Service is for disputed purchases (Dennis, 13 Nov 2026): start from the purchase the customer asks about. The full points ledger is in Loyalty Programmes, Member Points. */
     const types = [['tx', 'Transaction ID', 1], ['customer', 'Customer reference', 1], ['merchant', 'Merchant', 1], ['campaign', 'Campaign', 1], ['entry', 'Cashback entry ID', 0]].filter((t) => t[2] || P());
     b += card('Find the Disputed Purchase', '', tagB('CL-9.1 CL-9.5 CL-9.16') + (P() ? tagP('CL-9.5') : ''),
-      `<form data-form="svc" class="grid grid-cols-1 gap-4 lg:grid-cols-4" novalidate>${field('svcType', 'Search by', select('svc.qtype', types.map((t) => [t[0], t[1]]), s.qtype))}<div class="lg:col-span-2">${field('svcQ', 'Value', `<input id="svcQ" data-x="in" data-k="svc.q" class="${INPUT}" value="${esc(s.q)}" autocomplete="off" enterkeyhint="search">`)}</div><div class="flex items-end"><button type="submit" class="${BTN_PRI} w-full">${ic('ph:magnifying-glass', 'size-4')} Search</button></div></form>`);
-    if (!s.found && !s.q.trim()) b += `<div class="${CARD} flex flex-col items-center gap-3 px-6 py-16 text-center">${ic('ph:magnifying-glass', 'size-10 text-grey-80')}<p class="text-base font-semibold text-grey-900">Search for a purchase</p><p class="max-w-md text-sm text-grey-200">Try NB-TX-8822-1200 or CUS-7F3A21 in this sample.</p></div>`;
-    else if (!s.found) b += `<div class="${CARD} flex flex-col items-center gap-3 px-6 py-16 text-center">${ic('ph:magnifying-glass', 'size-10 text-grey-80')}<p class="text-base font-semibold text-grey-900">No match for “${esc(s.q)}”</p><p class="max-w-md text-sm text-grey-200">Try NB-TX-8822-1200 or CUS-7F3A21 in this sample.</p></div>`;
+      `<form data-form="svc" class="grid grid-cols-1 gap-4 lg:grid-cols-4" novalidate>${field('svcType', 'Search by', select('svc.qtype', types.map((t) => [t[0], t[1]]), s.qtype))}<div class="lg:col-span-2">${field('svcQ', 'Value', `<input id="svcQ" data-x="in" data-k="svc.q" class="${INPUT}" value="${esc(s.q)}" placeholder="${{ tx: 'NB-TX-... or LUNE-EARN-...', customer: 'WALLET-... or CUS-...', merchant: 'Grandiose', campaign: 'Weekly Groceries', entry: 'CB-...' }[s.qtype] || ''}" autocomplete="off" enterkeyhint="search" spellcheck="false"${s.qtype === 'customer' ? ' list="svcCustList"' : ''}>${s.qtype === 'customer' ? `<datalist id="svcCustList">${((window.__LH_SIM && window.__LH_SIM.customers) || []).map((c) => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join('')}${Object.keys(CUSTS).map((k) => `<option value="${k}">Sample customer</option>`).join('')}</datalist>` : ''}`)}</div><div class="flex items-end"><button type="submit" class="${BTN_PRI} w-full">${ic('ph:magnifying-glass', 'size-4')} Search</button></div></form>`);
+    if (!s.found && !s.q.trim()) b += `<div class="${CARD} flex flex-col items-center gap-3 px-6 py-16 text-center">${ic('ph:magnifying-glass', 'size-10 text-grey-80')}<p class="text-base font-semibold text-grey-900">Search for a purchase</p><p class="max-w-md text-sm text-grey-200">${svcHint()}</p></div>`;
+    else if (!s.found) b += `<div class="${CARD} flex flex-col items-center gap-3 px-6 py-16 text-center">${ic('ph:magnifying-glass', 'size-10 text-grey-80')}<p class="text-base font-semibold text-grey-900">No match for “${esc(s.q)}”</p><p class="max-w-md text-sm text-grey-200">${svcHint()}</p></div>`;
     else if (s.pick) {
-      const cu = CUSTS[s.cust] || CUSTS['CUS-7F3A21'];
-      b += card('Choose the Purchase', `${cu.id}, enrolled ${cu.since}`, tagB('CL-9.1 CL-10.22'),
-        table(['When', 'Merchant', 'Amount', 'Decision', 'Reason', ''], TXS.map((t) => ({ cells: [t.date, `<span class="font-semibold text-grey-900">${esc(t.merchant)}</span><br><span class="text-xs text-grey-100">${esc(t.camp)}</span>`, aed(t.amount), badge(t.decision, t.decision === 'Qualified' ? 'ok' : t.decision === 'Reversed' ? 'warn' : 'bad'), reasonCell(t.code), `<div class="flex justify-end"><button type="button" class="${BTN_OUT} h-8 px-3" data-x="tx" data-v="${t.id}">Open</button></div>`] })), [2, 4]), false);
+      const all = svcAll(), list = (s.list || []).map((id) => all.find((t) => t.id === id)).filter(Boolean);
+      b += card('Choose the Purchase', s.sub || '', tagB('CL-9.1 CL-10.22'),
+        table(['When', 'Merchant', 'Amount', 'Decision', 'Reason', ''], (list.length ? list : TXS).map((t) => ({ cells: [t.date, `<span class="font-semibold text-grey-900">${esc(t.merchant)}</span><br><span class="text-xs text-grey-100">${esc(t.camp)}</span>`, aed(t.amount), badge(t.decision, t.decision === 'Qualified' ? 'ok' : t.decision === 'Reversed' ? 'warn' : 'bad'), reasonCell(t.code), `<div class="flex justify-end"><button type="button" class="${BTN_OUT} h-8 px-3" data-x="tx" data-v="${t.id}">Open</button></div>`] })), [2, 4]), false);
     } else {
-      const t = TXS.find((x) => x.id === s.tx) || TXS[1], cu = CUSTS[s.cust] || CUSTS['CUS-7F3A21'];
-      const fail = (TRACE[t.id] || []).find((x) => !x[0]);
-      const tell = { below_min_spend: `The purchase was ${aed(t.amount)}. This offer needs a minimum spend of AED 35.00.`, not_activated: 'The customer did not activate the offer before the purchase.', refund_in_hold: 'The purchase was refunded inside the hold period, so the cashback was reversed.', terminal_mismatch: 'The purchase was at a store terminal that is not in this campaign.' }[t.code] || 'The purchase qualified. The cashback is in hold and becomes payable after the hold period.';
+      const t = svcAll().find((x) => x.id === s.tx) || TXS[1], cu = t.live ? { id: t.cust, since: '' } : CUSTS[s.cust] || CUSTS['CUS-7F3A21'];
+      const trace = TRACE[t.id] || (t.live ? [[1, `Card transaction from ${t.bank || 'the bank'}: ${aed(t.amount)} at ${t.merchant}`, ''], [1, `Offer: ${t.merchant} · ${t.camp}`, '']]
+        .concat(t.kind !== 'clo' ? [[1, 'Link or code offer: no minimum spend', '']] : t.code === 'below_min_spend' ? [[0, `Below minimum spend: ${aed(t.amount)} of ${aed(t.min)}`, 'below_min_spend']] : [[1, `Above minimum spend: ${aed(t.amount)} of ${aed(t.min)}`, '']])
+        .concat(t.code === 'cap_customer' ? [[0, 'The customer already has the cap per customer', 'cap_customer']] : t.decision === 'Qualified' ? [[1, `${t.pct}% of ${aed(t.amount)}, after the caps: ${aed(t.cb)}. Paid at once as ${nf(t.pts)} points`, '']] : []) : []);
+      const fail = trace.find((x) => !x[0]);
+      const tell = { below_min_spend: `The purchase was ${aed(t.amount)}. This offer needs a minimum spend of ${aed(svcMin(t))}.`, cap_customer: 'The customer already earned the most cashback this campaign allows.', not_activated: 'The customer did not activate the offer before the purchase.', refund_in_hold: 'The purchase was refunded inside the hold period, so the cashback was reversed.', terminal_mismatch: 'The purchase was at a store terminal that is not in this campaign.' }[t.code] || (t.live ? `The purchase qualified. ${aed(t.cb)} cashback, paid at once as ${nf(t.pts)} points.` : 'The purchase qualified. The cashback is in hold and becomes payable after the hold period.');
       const kv = (k, v, req) => `<div class="flex flex-col gap-1 rounded-lg border border-grey-20 px-4 py-3"${req ? ` data-req="${req}"` : ''}><span class="text-xs font-medium text-grey-400">${k}</span><span class="text-sm font-semibold text-grey-900">${v}</span></div>`;
       b += card(`${esc(t.merchant)} · ${aed(t.amount)}`, `${t.id} · ${t.date} · ${esc(t.camp)}`, tagB('CL-2.27 CL-9.3 CL-10.22') + `<button type="button" class="${BTN_OUT} h-8 px-3" data-x="svcpick">Other purchases</button>`,
-        `<div class="grid grid-cols-2 gap-3 lg:grid-cols-4">${kv('Decision', badge(t.decision, t.decision === 'Qualified' ? 'ok' : t.decision === 'Reversed' ? 'warn' : 'bad'), 'CL-2.27')}${kv('Reason', t.code && REASONS[t.code] ? reasonText(t.code) : 'None', 'CL-2.27')}${kv('Cashback', aed(t.cb), 'CL-9.3')}${kv('Cashback entry', t.decision === 'Rejected' ? 'No entry' : t.decision === 'Reversed' ? 'CB-77120877, reversal' : 'CB-77120412, in hold', 'CL-9.3 CL-10.22')}${kv('Reward reference', t.decision === 'Rejected' ? 'No reward reference' : esc(rwdTx(t.id)), 'CL-9.3 CL-10.22')}${kv('Customer', `${cu.id}${cu.out ? ' · opted out' : ''}`, 'CL-9.1 CL-9.16')}${kv('Card', 'Nova Platinum Credit · no card number', 'CL-9.16')}${kv('Merchant terminal', fail && /Terminal/.test(fail[1]) ? 'TID-33188' : 'TID-33101, in store', 'CL-2.22')}${kv('Customer since', cu.since, 'CL-9.1')}</div>` +
+        `<div class="grid grid-cols-2 gap-3 lg:grid-cols-4">${kv('Decision', badge(t.decision, t.decision === 'Qualified' ? 'ok' : t.decision === 'Reversed' ? 'warn' : 'bad'), 'CL-2.27')}${kv('Reason', t.code && REASONS[t.code] ? reasonText(t.code) : 'None', 'CL-2.27')}${kv('Cashback', aed(t.cb), 'CL-9.3')}${t.live ? kv('Points', nf(t.pts), 'CL-9.3') : kv('Cashback entry', t.decision === 'Rejected' ? 'No entry' : t.decision === 'Reversed' ? 'CB-77120877, reversal' : 'CB-77120412, in hold', 'CL-9.3 CL-10.22')}${kv('Reward reference', t.decision === 'Rejected' ? 'No reward reference' : esc(rwdTx(t.id)), 'CL-9.3 CL-10.22')}${kv('Customer', `<span style="word-break:break-all">${cu.id}${cu.out ? ' · opted out' : ''}</span>`, 'CL-9.1 CL-9.16')}${t.live ? kv('Bank', esc(t.bank || ''), 'CL-9.1') + kv('Source', 'Transaction Simulation', 'CL-2.22') + kv('Minimum spend', t.kind === 'clo' ? aed(t.min) : 'None', 'CL-2.27') : kv('Card', 'Nova Platinum Credit · no card number', 'CL-9.16') + kv('Merchant terminal', fail && /Terminal/.test(fail[1]) ? 'TID-33188' : 'TID-33101, in store', 'CL-2.22') + kv('Customer since', cu.since, 'CL-9.1')}</div>` +
         `<div class="rounded-lg bg-primary-10 px-4 py-3 text-sm font-medium text-grey-900" data-req="CL-2.27"><span class="font-semibold">Reason to give the customer:</span> ${tell}</div>`);
-      if (P()) b += `<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">` + card('Decision Trace', '', tagP('CL-9.4'), `<ol class="flex flex-col gap-2">${(TRACE[t.id] || []).map((x) => `<li class="flex items-start gap-2 text-sm">${ic(x[0] ? 'lucide:circle-check' : 'lucide:circle-alert', `size-4 mt-0.5 shrink-0 ${x[0] ? 'text-primary-500' : 'text-error-300'}`)}<span class="flex-1 font-medium text-grey-600">${esc(x[1])}</span>${x[2] ? `<span class="shrink-0 text-xs">${reasonText(x[2])}</span>` : ''}</li>`).join('')}</ol>`) +
+      if (P()) b += `<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">` + card('Decision Trace', '', tagP('CL-9.4'), `<ol class="flex flex-col gap-2">${trace.map((x) => `<li class="flex items-start gap-2 text-sm">${ic(x[0] ? 'lucide:circle-check' : 'lucide:circle-alert', `size-4 mt-0.5 shrink-0 ${x[0] ? 'text-primary-500' : 'text-error-300'}`)}<span class="flex-1 font-medium text-grey-600">${esc(x[1])}</span>${x[2] ? `<span class="shrink-0 text-xs">${reasonText(x[2])}</span>` : ''}</li>`).join('')}</ol>`) +
         card('Goodwill Credit', '', tagP('CL-9.11 CL-9.12 CL-7.12'), `<form data-form="gw" class="grid grid-cols-1 gap-4 lg:grid-cols-3" novalidate>${field('gwAmt', 'Amount *', `<input id="gwAmt" data-x="in" data-k="svc.gw.amt" class="${INPUT}" inputmode="decimal" placeholder="0.00" autocomplete="off" value="${esc(s.gw.amt)}">`)}${field('gwReason', 'Reason code *', `<select id="gwReason" data-x="in" data-k="svc.gw.reason" class="${INPUT} cursor-pointer"><option value="">Choose a reason</option>${['Goodwill credit', 'Correction: missed purchase', 'Correction: wrong amount'].map((r) => `<option${s.gw.reason === r ? ' selected' : ''}>${r}</option>`).join('')}</select>`)}<div class="flex items-end"><button type="submit" class="${BTN_PRI} w-full">Send for approval</button></div></form>${s.gw.err ? `<p class="text-sm font-semibold text-error-300">${esc(s.gw.err)}</p>` : ''}`) + '</div>';
       else b += `<p class="text-sm font-medium text-grey-600" data-req="CL-9.11 CL-9.12">To correct this purchase, send a written request to Lune. Lune adds a correcting entry to the cashback ledger. ${tagB('CL-9.11')}</p>`;
     }
@@ -2384,7 +2417,7 @@ const rcoPanel = () => {   // the same view as Pulse Admin -> Redemption Catalog
    Data and actions live in window.__LH_SIM (the demo API block at the end of the file). */
 const simPage = () => {
   const M = window.__LH_SIM || { earnings: [], customers: [], offers: [], form: { cust: '', offer: '', amt: '' } };
-  const f = M.form, cust = String(f.cust || '').trim().toUpperCase();
+  const f = M.form, cust = String(f.cust || '').trim().toUpperCase(), so = M.offers.find((o) => o.id === f.offer);
   const open = M.earnings.filter((e) => e.status === 'in_progress' && e.customer_ref === cust);
   const opt = (v, label) => `<option value="${esc(v)}"${f.offer === v ? ' selected' : ''}>${esc(label)}</option>`;
   const offers = (open.length ? `<optgroup label="Tapped Shop now, waiting for the bank">${open.map((e) => opt(e.offer_id, e.brand_name + ' · ' + e.offer_title)).join('')}</optgroup>` : '')
@@ -2392,20 +2425,21 @@ const simPage = () => {
   const form = `<div class="grid items-start gap-4" style="grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))">
     ${field('simCust', 'Customer', `<input id="simCust" list="simCustList" class="${INPUT}" value="${esc(f.cust)}" placeholder="WALLET-..." autocomplete="off" spellcheck="false"><datalist id="simCustList">${M.customers.map((c) => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join('')}</datalist>`, 'Wallet customers, newest first')}
     ${field('simOffer', 'Offer', `<select id="simOffer" class="${INPUT} cursor-pointer"><option value="">Choose an offer</option>${offers}</select>`, open.length ? `${nf(open.length)} purchase${open.length === 1 ? '' : 's'} waiting for the bank` : 'Card-linked or affiliate offer')}
-    ${field('simAmt', 'Amount spent (AED)', `<input id="simAmt" type="number" inputmode="numeric" min="1" max="100000" step="1" class="${INPUT}" value="${esc(f.amt)}" placeholder="250">`, 'Cashback at the offer rate, paid as points')}
+    ${field('simAmt', 'Amount spent (AED)', `<input id="simAmt" type="number" inputmode="numeric" min="1" max="100000" step="1" class="${INPUT}" value="${esc(f.amt)}" placeholder="250">`, so ? `${so.pct}% cashback. ${so.kind === 'clo' ? (so.min ? 'Minimum spend AED ' + nf(so.min) : 'No minimum spend') : 'No minimum spend'}` : 'Cashback at the offer rate, paid as points')}
     <div style="padding-top:1.75rem"><button type="button" id="simGo" class="${BTN_PRI}"${M.busy ? ' disabled' : ''}>${M.busy ? 'Uploading...' : 'Upload transaction'}</button></div></div>`;
-  const msg = M.msg ? `<p class="text-sm font-semibold ${M.msg.ok ? 'text-primary-500' : 'text-error-300'}" role="${M.msg.ok ? 'status' : 'alert'}">${esc(M.msg.text)}</p>` : '';
+  const msg = M.msg ? `<div class="flex flex-wrap items-center gap-3"><p class="text-sm font-semibold ${M.msg.ok ? (M.msg.warn ? 'text-grey-900' : 'text-primary-500') : 'text-error-300'}" role="${M.msg.ok ? 'status' : 'alert'}">${M.msg.ok ? badge(M.msg.warn ? 'Rejected' : 'Qualified', M.msg.warn ? 'bad' : 'ok') + ' ' : ''}${esc(M.msg.text)}</p>${M.msg.ref ? `<button type="button" class="${BTN_OUT} h-8 px-3" data-x="svcopen" data-v="${esc(M.msg.ref)}">Open in Customer Service</button>` : ''}</div>` : '';
   const when = (iso) => iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   const rows = M.earnings.slice(0, 50).map((e) => ({ cells: [
     esc(when(e.settled_at || e.created_at)), `<span class="font-mono text-xs">${esc(e.customer_ref)}</span>`, esc(e.bank_name), esc(e.brand_name),
-    e.spend_aed == null ? '-' : 'AED ' + nf(e.spend_aed), e.status === 'settled' ? nf(e.points) : '-',
+    e.spend_aed == null ? '-' : 'AED ' + nf(e.spend_aed), e.status === 'settled' ? nf(earnDecision(e).pts) : '-',
     e.status === 'settled' ? badge('Settled', 'ok') : badge('In progress', 'warn'),
+    e.status !== 'settled' ? '-' : ((r) => badge(r.rej ? 'Rejected' : 'Qualified', r.rej ? 'bad' : 'ok') + (r.rej ? `<br>${reasonCell(r.code)}` : ''))(earnDecision(e)),
     esc(e.source === 'bank_upload' ? 'Bank upload' : e.status === 'settled' ? 'Shop now, then bank upload' : 'Shop now'),
-    `<span class="font-mono text-xs">${esc(e.reference)}</span>`] }));
-  const list = rows.length ? table(['When', 'Customer', 'Bank', 'Merchant', 'Amount', 'Points', 'Status', 'Source', 'Reference'], rows, [4, 5])
+    e.status === 'settled' ? `<button type="button" class="text-primary-500 font-mono text-xs underline" data-x="svcopen" data-v="${esc(e.reference)}" title="Open in Customer Service">${esc(e.reference)}</button>` : `<span class="font-mono text-xs">${esc(e.reference)}</span>`] }));
+  const list = rows.length ? table(['When', 'Customer', 'Bank', 'Merchant', 'Amount', 'Points', 'Status', 'Decision', 'Source', 'Reference'], rows, [4, 5])
     : `<p class="px-6 text-sm font-medium text-grey-600">${M.ready ? 'No purchases yet. Tap Shop now on an offer in the wallet, or upload a card transaction above.' : (M.err ? esc(M.err) : 'Loading purchases...')}</p>`;
   return `<div class="flex flex-col gap-6 pb-8">${pageHead('Transaction Simulation', 'Demo environment only. In production, card transactions arrive in the bank\'s transaction feed and affiliate sales come from Admitad.')}
-    ${card('Upload a transaction', 'Settles the customer\'s purchase. The points show in the wallet within 5 seconds.', badge('Demo', 'info'), form + msg)}
+    ${card('Upload a transaction', 'Settles the customer\'s purchase. Pulse applies the campaign rules: minimum spend, cap per transaction and cap per customer. The points show in the wallet within 5 seconds.', badge('Demo', 'info'), form + msg)}
     ${card('Purchases', 'Newest first. Refreshes every 5 seconds.', '', list, false)}</div>`;
 };
 
@@ -2550,6 +2584,7 @@ document.addEventListener('click', (e) => {
   if (x === 'golive') { S.ops.decided = v === 'go' ? 'Go recorded by Dennis Jedburgh' : 'No-go recorded by Dennis Jedburgh'; toast(v === 'go' ? 'Go recorded. Pulse launches on the start date.' : 'No-go recorded. The launch owner gets the reason.'); }
   if (x === 'role') { S.svc.role = 'bank'; }
   if (x === 'tx') { S.svc.tx = v; S.svc.pick = false; }
+  if (x === 'svcopen') { Object.assign(S.svc, { tab: 'customer', qtype: /^WALLET-/.test(v) ? 'customer' : 'tx', q: v }); svcRun(); location.hash = '#/pulse/customer-service'; rerender(); return; }
   if (x === 'svcpick') S.svc.pick = true;
   if (x === 'rcg') S.rcg = !S.rcg;
   if (x === 'mpick') S.prog.mcust = v;
@@ -2574,7 +2609,7 @@ document.addEventListener('click', (e) => {
   if (x === 'aanby') { S.aan.by = v; S.aan.sort = ''; S.aan.page = 1; }
   if (x === 'aansort') { const cur = (S.aan.sort || aanView().def).split(':'); S.aan.sort = v + ':' + (cur[0] === v && cur[1] === 'desc' ? 'asc' : 'desc'); S.aan.page = 1; }
   if (x === 'aanpg') S.aan.page = +v;
-  if (x === 'txpg') { const [k, pg] = v.split(':'); (S.txpg = S.txpg || {})[k] = +pg; rerender(); return; }
+  if (x === 'txpg') { const i = v.lastIndexOf(':'), k = v.slice(0, i), pg = v.slice(i + 1); (S.txpg = S.txpg || {})[k] = +pg; rerender(); return; }
   if (x === 'aanclear') Object.assign(S.aan, { range: '90d', camp: '', net: '', how: '', st: '', page: 1 });
   if (x === 'aanexp') return aanCsv();
   if (x === 'choose') setPath(t.dataset.k, v);
@@ -2599,6 +2634,7 @@ document.addEventListener('change', (e) => {
   if (t.dataset.x === 'set' && /^rcq\./.test(t.dataset.k)) { setPath(t.dataset.k, t.value); S.rcq.page = 1; S.rcq.ask = ''; rerender(); }
   if (t.dataset.x === 'set' && /^rco\./.test(t.dataset.k)) { setPath(t.dataset.k, t.value); S.rco.page = 1; rerender(); }
   if (t.dataset.x === 'set' && /^aan\./.test(t.dataset.k)) { setPath(t.dataset.k, t.value); S.aan.page = 1; rerender(); }
+  if (t.dataset.x === 'set' && t.dataset.k === 'svc.qtype') { S.svc.qtype = t.value; rerender(); }
   if (t.dataset.x === 'set' && t.dataset.k === 'rc.pid') { S.rc.pid = t.value; S.rcq.page = 1; S.rcq.ask = ''; rerender(); }
   if (t.dataset.x === 'set') { if (t.dataset.k === 'rep.period') { S.rep.period = +t.value; rerender(); } if (t.dataset.k === 'rep.sel') { S.rep.sel = t.value; rerender(); } if (t.dataset.k === 'prog.pid') { S.prog.pid = t.value; rerender(); } }
 });
@@ -2611,12 +2647,12 @@ document.addEventListener('submit', (e) => {
   if (f.dataset.form === 'chg') { const q = S.ops.chg; q.err = !q.value.trim() || !q.from ? 'Enter the new value and the date.' : ''; if (!q.err) { const c = camps().find((y) => String(y.id) === q.camp) || {}; S.ops.chgs.unshift({ id: 'CHG-0' + (31 + S.ops.chgs.length), camp: c.brand + ' · ' + c.name, type: q.type, value: q.value, from: q.from }); q.value = ''; q.from = ''; toast('Sent for approval.'); } }
   if (f.dataset.form === 'mem') { const q = (S.prog.mq || '').trim(); if (!q) return; const h = memFind(q); S.prog.mfail = h.length ? '' : q; if (h.length) { S.prog.mcust = h[0].id; S.prog.mq = ''; } }
   if (f.dataset.form === 'svc' && !S.svc.q.trim()) { const el = document.getElementById('svcQ'); if (el) el.focus(); return; }
-  if (f.dataset.form === 'svc') { const v = S.svc.q.trim().toUpperCase(), tx = TXS.find((t) => t.id === v || t.merchant.toUpperCase() === v || t.camp.toUpperCase() === v); if (CUSTS[v]) S.svc.cust = v; S.svc.found = !!CUSTS[v] || !!tx || v.startsWith('CB-'); S.svc.pick = !!CUSTS[v] || (!!tx && tx.id !== v && TXS.filter((t) => t.merchant.toUpperCase() === v || t.camp.toUpperCase() === v).length > 1); if (tx && !S.svc.pick) S.svc.tx = tx.id; }
+  if (f.dataset.form === 'svc') svcRun();
   rerender();
   if (f.dataset.form === 'mem') { const el = document.getElementById('memQ'); if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (er) { /* not a text input */ } } }
 }, true);
 window.__LH_EXT = Object.assign(window.__LH_EXT || {}, { MEMBERS });   // TECH-10875: the pulse-store block adds wallet customers from Pulse
-window.__LH_EXT = Object.assign(window.__LH_EXT || {}, { aanBlank, S, affFiltered, rcFiltered, rerender, SW, RC_ACTIVE, RC_CATS, RC_MKTS, LH_PROGS, campTxData });   // merge: MEMBERS is added just above (TECH-10875)
+window.__LH_EXT = Object.assign(window.__LH_EXT || {}, { earnDecision, aanBlank, S, affFiltered, rcFiltered, rerender, SW, RC_ACTIVE, RC_CATS, RC_MKTS, LH_PROGS, campTxData });   // merge: MEMBERS is added just above (TECH-10875)
 window.__LH_EXT = Object.assign(window.__LH_EXT || {}, { S, affFiltered, rcFiltered, rerender, SW, RC_ACTIVE, RC_CATS, RC_MKTS, LH_PROGS, campTxData });   // merge: MEMBERS is added just above (TECH-10875)
 })();
 </script>
@@ -3066,7 +3102,7 @@ const tabOverview = (c) => `
   <div class="flex flex-col gap-6">
     <div class="${CARD} flex flex-col gap-2 px-6 py-5"><h3 class="${CARD_H}">Offer Description</h3><p class="text-base leading-relaxed text-grey-600">${esc(c.desc)}</p></div>
     <div class="${CARD} flex flex-col"><div class="px-6 pt-5"><h3 class="${CARD_H}">Offer Terms</h3></div><div class="grid grid-cols-2 px-2 pb-2 md:grid-cols-3">
-      ${termTile('ph:seal-percent', 'Cashback', `${c.cashback}%`)}${termTile('ph:wallet', 'Total Budget', money(c.budget))}<span data-req="OM-8.7">${termTile('ph:identification-card', 'Cap per transaction', money((c.capTx || Math.max(5, Math.round(c.cap * 0.4 / 5) * 5))))}</span><span data-req="CL-3.3">${termTile('ph:identification-card', 'Cap per customer for the campaign', money(c.cap))}</span>
+      ${termTile('ph:seal-percent', 'Cashback', `${c.cashback}%`)}${((m) => termTile('ph:receipt', 'Minimum spend', m ? money(m) : 'None'))(c.minSpend != null ? c.minSpend : +(((c.desc || '').match(/Minimum spend AED\s*([\d,]+)/) || [])[1] || '0').replace(/,/g, ''))}${termTile('ph:wallet', 'Total Budget', money(c.budget))}<span data-req="OM-8.7">${termTile('ph:identification-card', 'Cap per transaction', money((c.capTx || Math.max(5, Math.round(c.cap * 0.4 / 5) * 5))))}</span><span data-req="CL-3.3">${termTile('ph:identification-card', 'Cap per customer for the campaign', money(c.cap))}</span>
       ${termTile('ph:calendar-blank', 'Start Date', fShort(c.start))}${termTile('ph:calendar-blank', 'End Date', fShort(c.end))}${termTile('ph:hourglass', 'Refund Window', `${c.refund} days`)}
     </div></div>
     <div class="${CARD} flex flex-col gap-4 px-6 py-5"><h3 class="${CARD_H}" data-req="CL-2.22 CL-13.7">Merchant &amp; Terminal IDs</h3><div class="flex flex-col gap-3">${midBlock(c)}</div></div>
@@ -3855,7 +3891,7 @@ window.__PS_AUD0 = {"[[],[]]":{"groups":[[74,427],[29,219],[68,1],[4,27],[34,1],
     return {
       id: +o.id.replace(/\D/g, ''), sid: o.id, brand: b.name, logo: PS.logo(b.domain), cover: PS.coverUrl(PS.coverOf(o)) || (o.meta && o.meta.cover === '' ? '' : h.cover || 'nb-amazon'),   // cover set in Pulse Admin (15 Dec 2026)
       name: o.title.split(' · ').slice(1).join(' · ') || o.title, category: b.category, ref: h.ref || undefined,
-      desc: o.desc || '', cashback: +o.reward_pct || 0, budget: +o.budget || 0, cap: +o.cap || 0, capTx: o.meta && o.meta.capTx != null ? +o.meta.capTx : undefined,
+      desc: o.desc || '', cashback: +o.reward_pct || 0, budget: +o.budget || 0, cap: +o.cap || 0, capTx: o.meta && o.meta.capTx != null ? +o.meta.capTx : undefined, minSpend: o.min_spend != null ? +o.min_spend : undefined,
       start: iso(r.start_date || o.start_date), end: iso(o.end_date), refund: o.refund_days || 30, audience: aud,
       status: HUB_ST[r.status], dispatched: r.sent_at, selected: r.status === 'in_review' ? [1, 2, 3, 4, 5, 6] : cardIdsOf(r.programmes),
       decidedBy: r.decided_by || null, decidedAt: r.decided_at || null, reasons: r.reasons || [], note: r.reason || '',
@@ -4256,8 +4292,8 @@ window.__PS_AUD0 = {"[[],[]]":{"groups":[[74,427],[29,219],[68,1],[4,27],[34,1],
   var base = function () { var b = DEMO_API; try { b = localStorage.getItem('pulse-demo-api-v2') || DEMO_API; } catch (e) {} return String(b || '').replace(/\/+$/, ''); };
   var KIND = { clo: 'Card-linked', affiliate: 'Affiliate link', promo: 'Promo code' };
   var M = window.__LH_SIM = { ready: false, err: '', busy: false, msg: null, earnings: [], customers: [], offers: [], form: { cust: '', offer: '', amt: '' } };
-  var onPage = function () { return /^#\/pulse\/transaction-simulation/.test(location.hash); };
-  var typing = function () { var a = document.activeElement; return !!a && (a.id === 'simCust' || a.id === 'simAmt' || a.id === 'simOffer'); };
+  var onPage = function () { return /^#\/pulse\/(transaction-simulation|customer-service)/.test(location.hash); };   // Customer Service finds these purchases too
+  var typing = function () { var a = document.activeElement; return !!a && (a.id === 'simCust' || a.id === 'simAmt' || a.id === 'simOffer' || a.id === 'svcQ'); };
   var call = function (method, path, body) {
     return fetch(base() + '/api/demo/v1/' + path, { method: method, cache: 'no-store', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error((j && (j.error || j.message)) || 'HTTP ' + r.status); return j; }); });
@@ -4266,7 +4302,7 @@ window.__PS_AUD0 = {"[[],[]]":{"groups":[[74,427],[29,219],[68,1],[4,27],[34,1],
     var st = PS.state;
     if (!st || !st.offers) return [];
     return st.offers.filter(function (o) { return KIND[o.kind] && o.enabled !== false; })
-      .map(function (o) { var b = (o.brand && o.brand.name) || o.brand_id; return { id: o.id, brand: b, label: b + ' · ' + (o.title || '') + ' · ' + KIND[o.kind] }; })
+      .map(function (o) { var b = (o.brand && o.brand.name) || o.brand_id; return { id: o.id, brand: b, label: b + ' · ' + String(o.title || '').replace(b + ' · ', '') + ' · ' + KIND[o.kind], kind: o.kind, pct: +o.reward_pct || 0, min: +o.min_spend || 0 }; })
       .sort(function (a, b) { return a.brand.localeCompare(b.brand); });
   }
   var sig = '';
@@ -4299,7 +4335,7 @@ window.__PS_AUD0 = {"[[],[]]":{"groups":[[74,427],[29,219],[68,1],[4,27],[34,1],
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.id === 'simCust') { M.form.cust = t.value.trim().toUpperCase(); pickOpenOffer(); M.msg = null; t.blur(); X.rerender(); }
-    else if (t.id === 'simOffer') M.form.offer = t.value;
+    else if (t.id === 'simOffer') { M.form.offer = t.value; X.rerender(); }   // the hint shows the offer's minimum spend
   });
   document.addEventListener('click', function (e) {
     if (!e.target.closest || !e.target.closest('#simGo') || M.busy) return;
@@ -4309,9 +4345,11 @@ window.__PS_AUD0 = {"[[],[]]":{"groups":[[74,427],[29,219],[68,1],[4,27],[34,1],
     if (fail) { M.msg = { ok: false, text: fail }; X.rerender(); return; }
     M.busy = true; M.msg = null; X.rerender();
     call('POST', 'earnings/settle', { earning: { customer_ref: cust, offer_id: f.offer, spend_aed: amt } }).then(function (j) {
-      var x = j.earning;
-      M.msg = { ok: true, text: 'Settled: AED ' + amt.toLocaleString('en-US') + ' at ' + x.brand_name + ', ' + (+x.points).toLocaleString('en-US') + ' points for ' + cust +
-        (j.clicked ? ' (after Shop now).' : '.') + ' New balance ' + (+j.balance_points).toLocaleString('en-US') + ' points.' };
+      var x = j.earning, r = X.earnDecision ? X.earnDecision(x) : { rej: false, cb: +x.cashback_aed || 0, pts: +x.points || 0, min: 0 }, W = function (n) { return (+n).toLocaleString('en-US'); };
+      var why = { below_min_spend: 'AED ' + W(amt) + ' is below the minimum spend of AED ' + W(r.min) + '.', cap_customer: 'The customer already has the cap per customer.' }[r.code] || 'It does not meet the campaign rules.';
+      M.msg = { ok: true, warn: r.rej, ref: x.reference, text: (r.rej ? 'Settled, no cashback: ' + why + ' ' + x.brand_name + ', ' + cust + '.'
+        : 'Settled: AED ' + W(amt) + ' at ' + x.brand_name + ', AED ' + r.cb.toFixed(2) + ' cashback = ' + W(r.pts) + ' points for ' + cust + (j.clicked ? ' (after Shop now).' : '.')) +
+        ' Balance ' + W(j.balance_points) + ' points.' };
       f.offer = ''; f.amt = '';
     }).catch(function (err) { M.msg = { ok: false, text: 'Not uploaded: ' + err.message }; })
       .then(function () { M.busy = false; return load(true); });
