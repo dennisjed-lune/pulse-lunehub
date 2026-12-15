@@ -319,17 +319,21 @@ const MEMBERS = Object.assign({}, CUSTS, {
     expiry: [['27 Jan 2027', 150], ['16 Oct 2027', 360]] } });
 const memLoaded = () => !!window.__PS_MEMLOADED;   // the wallet ledgers have arrived (Kareem's loader sets it): no flash of sample-only figures
 const memStats = () => {   // per tier, from the member ledgers, the wallet customers included (Dennis, 14 Dec 2026)
-  const bal = (m) => (m.ledger.length ? m.ledger[m.ledger.length - 1][6] : 0), r = SPROG('nova');
+  const r = SPROG('nova');
   const now = new Date((window.PulseStore && PulseStore.state && PulseStore.state.today) || Date.now()), mon = ' ' + now.toLocaleDateString('en-GB', { month: 'short' });
   const T = (r && r.tiers && r.tiers.length ? r.tiers : TIERS.map((t) => ({ name: t[0], up: 0 }))).map((t, i) => ({ name: t.name, up: i ? +t.up || 0 : 0 }));
   const tierOf = (v) => T.reduce((a, t, i) => (v >= t.up ? i : a), 0);
   const per = T.map((t) => ({ name: t.name, members: 0, issued: 0, up: 0, down: 0 }));
+  /* The tier follows the points earned in the last 12 months: opening points, purchases and bonuses, less reversed earnings.
+     Using points does not lower it (Dennis, 15 Dec 2026). The demo ledgers hold less than 12 months, so every row counts. */
+  const EARNED = { 'Opening balance': 1, Earn: 1, Bonus: 1, 'Earn reversed': 1 };
   Object.values(MEMBERS).forEach((m) => {
-    const b = bal(m), k = tierOf(Math.max(0, b)); if (b > 0) per[k].members++;   // a member who spent every point still counts for points issued
+    let e = 0; const run = m.ledger.map((l) => (e += EARNED[l[2]] ? l[4] : 0));
+    const k = tierOf(Math.max(0, e)); if (e > 0) per[k].members++;
     m.ledger.forEach((l, j) => {
       if (!String(l[0]).endsWith(mon)) return;
       if (l[2] === 'Earn' || l[2] === 'Bonus') per[k].issued += l[4];
-      if (!j) return; const was = tierOf(m.ledger[j - 1][6]), is = tierOf(l[6]);
+      if (!j) return; const was = tierOf(run[j - 1]), is = tierOf(run[j]);
       if (is > was) per[is].up++; else if (is < was) per[is].down++;
     });
   });
@@ -513,9 +517,9 @@ const progRows = (r) => [['Name', esc(r.name), 'LAF-10'], ['Status', esc(r.st), 
 /* Tiers as Pulse Admin set them: [name, multiplier, qualifies with, members]. Members only for the tiers the sample data knows. */
 const tiersNow = (pid) => {
   const r = SPROG(pid); if (!r || !r.tiers) return pid === 'nova' ? TIERS : [];
-  const u = (v) => (r.cur === 'points' ? nf(v) + ' points' : 'AED ' + nf(v) + ' card spend');   // on the points balance
+  const u = (v) => (r.cur === 'points' ? nf(v) + ' points earned in 12 months' : 'AED ' + nf(v) + ' card spend');
   return r.tiers.map((t, i) => { const was = pid === 'nova' ? TIERS.find((x) => x[0] === t.name) : null;
-    return [esc(t.name), +t.mult + 'x', i ? [(r.cur === 'points' ? 'A balance of ' : '') + u(t.up)].concat(t.cards && t.cards.length ? ['a ' + t.cards.map(esc).join(' or ') + ' card'] : []).join(', or ') : 'Every customer', pid === 'nova' ? (memLoaded() ? (memStats()[i] || {}).members || 0 : null) : (was ? was[3] : null)]; });
+    return [esc(t.name), +t.mult + 'x', i ? [u(t.up)].concat(t.cards && t.cards.length ? ['a ' + t.cards.map(esc).join(' or ') + ' card'] : []).join(', or ') : 'Every customer', pid === 'nova' ? (memLoaded() ? (memStats()[i] || {}).members || 0 : null) : (was ? was[3] : null)]; });
 };
 const tiersCard = (pid) => card('Tiers', '', tagB('LAF-131 LAF-133 LAF-140') + tagB('LAF-92'),
   table(['Tier', 'Multiplier', 'Qualifies with (any one)', 'Members'], tiersNow(pid).map((t) => ({ attr: 'data-req="LAF-133 LAF-137 LAF-142"', cells: [`<span class="font-semibold text-grey-900">${t[0]}</span>`, t[1], `<span class="whitespace-normal">${t[2]}</span>`, t[3] == null ? '–' : nf(t[3])] })), [3]) + `<p class="flex flex-wrap items-center gap-2 px-6 text-sm font-medium text-grey-600" data-req="LAF-140">Lune manages tiers for your programme. To change a tier, send a written request to Lune. ${tagB('LAF-140')}</p>`, false);
@@ -560,7 +564,7 @@ function programme() {
   } else if (s.tab === 'tiers') {
     b += tiersCard('nova');
     b += card('How Customers Qualify', '', tagB('LAF-134 LAF-137 LAF-138 LAF-142'),
-      `<ol class="flex flex-col gap-2 text-sm font-medium text-grey-600">${[['The tier follows the customer’s points balance.', 'LAF-134'], ['Each tier has one threshold. The tier changes on the day the balance crosses it.', 'LAF-142'], ['A tier can also qualify with a card product. The customer gets the highest tier whose conditions are met.', 'LAF-137'], ['Points come from card transactions. Missions and streaks add bonus points for card transactions and digital engagement.', 'LAF-113 LAF-205'], ['A redemption lowers the balance, so it can move the customer down a tier.', 'LAF-142'], ['Points expire 12 months after they are earned.', 'LAF-138']].map((x) => `<li class="flex flex-wrap items-start gap-2"><span class="flex-1">${x[0]}</span>${x[2] ? tagP(x[1]) : tagB(x[1])}</li>`).join('')}</ol>`)
+      `<ol class="flex flex-col gap-2 text-sm font-medium text-grey-600">${[['The tier follows the points the customer earned in the last 12 months.', 'LAF-134'], ['Each tier has one threshold. The tier changes on the day the earned points cross it.', 'LAF-142'], ['A tier can also qualify with a card product. The customer gets the highest tier whose conditions are met.', 'LAF-137'], ['Points come from card transactions. Missions and streaks add bonus points for card transactions and digital engagement.', 'LAF-113 LAF-205'], ['Using points does not change the tier. Points earned more than 12 months ago no longer count.', 'LAF-142'], ['Points expire 12 months after they are earned.', 'LAF-138']].map((x) => `<li class="flex flex-wrap items-start gap-2"><span class="flex-1">${x[0]}</span>${x[2] ? tagP(x[1]) : tagB(x[1])}</li>`).join('')}</ol>`)
     ;
     b += card('Tier Reports', '', tagB('LAF-141'),
       table(['Tier', 'Members', 'Points issued this month'], memStats().map((t) => ({ cells: [`<span class="font-semibold text-grey-900">${esc(t.name)}</span>`, memLoaded() ? nf(t.members) : '–', memLoaded() ? nf(t.issued) : '–'] })), [1, 2]) + '<span id="lpOverview" hidden></span>', false);
