@@ -1818,14 +1818,64 @@ function reports() {
   return `${CA_CSS}<div class="flex flex-col gap-6 pb-8">${pageHead('Campaign Analytics', 'Monitor offer performance and the value delivered to your cardholders.')}<p class="ca-meta" style="margin-top:-12px">${ic('ph:calendar-check', 'size-4')}Last updated ${upd}</p>${filters}${tabsBar}${b}</div>`;
 }
 
-/* ---------- Campaign details: Rules tab (Build 01, bank view) ---------- */
-function rulesTab(c) {
-  const r = S.rules[c.id] ||= { activation: 'optin', stacking: 'stack', days: [0, 1, 2, 3, 4, 5, 6], capDay: '', type: 'percent' };
-  const min = +((c.desc.match(/Minimum spend AED (\d+)/) || [])[1] || 0);
-  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  let b = card('Rules Lune Sent for Review', '', tagB('CL-3.18 CL-11.3'),
-    `<div class="grid grid-cols-1 gap-3 md:grid-cols-3">${[['Offer type', 'Percent per purchase', 'CL-3.4'], ['Cashback', c.cashback + '%', 'CL-3.4'], ['Minimum spend', min ? aed0(min) : 'None', 'CL-3.5'], ['Cap per transaction', aed0((c.capTx || Math.max(5, Math.round(c.cap * 0.4 / 5) * 5))), 'OM-8.7'], ['Cap per customer for the campaign', aed0(c.cap), 'CL-3.3'], ['Campaign budget', aed0(c.budget), 'CL-3.11'], ['Activation', 'Customer activates in your app', 'CL-5.2'], ['Priority group', `${esc(c.brand)} offers · ${seedOf(c.id) % 3 + 1} of 3. Highest that qualifies pays`, 'LAF-94 LAF-95'], ['Hold period', c.refund + ' days', 'CL-7.9']].map((x) => `<div class="flex flex-col gap-1 rounded-lg border border-grey-20 px-4 py-3" data-req="${x[2]}"><span class="text-xs font-medium text-grey-400">${x[0]}</span><span class="text-primary-500 text-base font-semibold">${x[1]}</span></div>`).join('')}</div>`);
-  return `<div class="flex flex-col gap-6">${legend()}${b}</div>`;
+/* ---------- Campaign details: Cashback transactions tab (as on LuneHub dev, 15 Dec 2026) ----------
+   The purchases that earned cashback on this offer, from the same rows as Campaign Analytics and Customer Service. */
+S.ct = { cid: null, status: 'all', cards: [], range: '90', from: '', to: '', sort: { k: 'date', dir: -1 }, n: 25, open: null };
+const CT_ST = [['all', 'All statuses'], ['hold', 'On hold'], ['final', 'Final'], ['rev', 'Reversed']];
+const ctMask = (cu) => `**** ${String(1000 + Math.floor(hmix(cu, 41) * 9000))}`;
+function cashTab(c) {
+  const s = S.ct, H = HB(), today = H ? H.NDAYS - 1 : 0;
+  if (s.cid !== c.id) Object.assign(s, { cid: c.id, status: 'all', cards: [], range: '90', from: '', to: '', sort: { k: 'date', dir: -1 }, n: 25, open: null });
+  let from, to = today;
+  if (s.range === 'custom') {
+    from = s.from ? Math.max(0, txDayOf(s.from + 'T12:00')) : today - 89;
+    to = s.to ? Math.min(today, txDayOf(s.to + 'T12:00')) : today;
+    if (from > to) [from, to] = [to, from];
+  } else from = Math.max(0, today - +s.range + 1);
+  const dOf = (d) => (H ? H.dayDate(d) : new Date());
+  const K = dbCards().filter((k) => !k.archived);
+  s.cards = s.cards.filter((id) => K.some((k) => k.id === id));
+  window.__ctN = K.length;
+  const cardSet = s.cards.length ? new Set(s.cards) : null, hold = c.refund || 30;
+  const cardOf = (r) => (r.demo ? 0 : cardOfCust(r.cu));
+  const stOf = (r) => (r.dec === 'Reversed' ? 'rev' : !r.demo && today - r.d < hold ? 'hold' : 'final');
+  const rows = (H ? campTxData(c).rows : []).filter((r) => r.dec !== 'Rejected' && r.d >= from && r.d <= to && (!cardSet || cardSet.has(cardOf(r))) && (s.status === 'all' || stOf(r) === s.status));
+  const paid = rows.filter((r) => r.dec === 'Qualified');
+  const red = paid.length, cb = paid.reduce((a, r) => a + r.cb, 0), spend = paid.reduce((a, r) => a + r.amt, 0), onHold = paid.some((r) => stOf(r) === 'hold');
+  const minOf = (r) => (r.demo ? (() => { const t = new Date(r.demo.created_at); return t.getHours() * 60 + t.getMinutes(); })() : H.tMin[r.i]);
+  const so = s.sort, key = { date: (r) => r.d * 1440 + minOf(r), amt: (r) => r.amt, cb: (r) => r.cb }[so.k] || ((r) => r.d);
+  const sorted = rows.slice().sort((a, b) => (key(a) - key(b)) * so.dir);
+  const when = (r) => { const dt = dOf(r.d), m = minOf(r); return `${dt.getDate()} ${CA_MON[dt.getMonth()]} ${dt.getFullYear()} · ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+  const stCell = (r) => { const st = stOf(r), end = dOf(Math.min(r.d + hold, today + 365));
+    return st === 'rev' ? badge('Reversed', 'warn') : st === 'hold' ? `${badge('On hold', 'info')} <span class="ca-cs">until ${caDm(end)}</span>` : `${badge('Final', 'ok')} <span class="ca-cs">since ${caDm(r.demo ? dOf(r.d) : end)}</span>`; };
+  const prog = (r) => { if (r.demo) return '—'; const k = K.find((x) => x.id === cardOf(r)); return k ? `<span class="inline-flex items-center gap-2"><span class="ca-net">${caNet(k.bin) === 'MC' ? 'MC' : caNet(k.bin) === 'VISA' ? 'VISA' : 'CARD'}</span>${esc(k.name)}</span>` : '—'; };
+  /* Filters, the same controls as Campaign Analytics */
+  const check = ic('ph:check-bold', 'size-3');
+  const stCur = (CT_ST.find((x) => x[0] === s.status) || CT_ST[0]);
+  const stMenu = s.open === 'status' ? `<div class="ca-menu" role="listbox" aria-label="Status" style="min-width:14rem"><p class="ca-mh">Status</p>${CT_ST.map(([k, l], i) => `${i === 1 ? '<div class="ca-sep"></div>' : ''}<button type="button" role="option" aria-selected="${s.status === k}" class="ca-opt" data-x="ctpick" data-v="status|${k}"><span class="ca-cb${s.status === k ? ' on' : ''}" style="border-radius:50%">${s.status === k ? check : ''}</span><span class="ca-ol">${l}</span></button>`).join('')}</div>` : '';
+  const cardCur = !s.cards.length ? 'All' : s.cards.length === 1 ? esc((K.find((k) => k.id === s.cards[0]) || {}).name || '1 selected') : `${s.cards.length} selected`;
+  const cardMenu = s.open === 'cards' ? `<div class="ca-menu" role="listbox" aria-multiselectable="true" aria-label="Card programs"><p class="ca-mh">Card programs</p><button type="button" role="option" aria-selected="${!s.cards.length}" class="ca-opt" data-x="ctpick" data-v="cards|all"><span class="ca-cb${!s.cards.length ? ' on' : ''}">${!s.cards.length ? check : ''}</span><span class="ca-ol">All card programs</span><span class="ca-om">${K.length} programs</span></button><div class="ca-sep"></div>${K.map((k) => { const on = s.cards.includes(k.id); return `<button type="button" role="option" aria-selected="${on}" class="ca-opt" data-x="ctpick" data-v="cards|${k.id}"><span class="ca-cb${on ? ' on' : ''}">${on ? check : ''}</span><span class="ca-ol">${esc(k.name)}</span><span class="ca-om">${caNet(k.bin) === 'MC' ? 'Mastercard' : caNet(k.bin) === 'VISA' ? 'Visa' : 'Card'} · ${String(k.bin).slice(0, 4)} ${String(k.bin).slice(4, 6)}</span></button>`; }).join('')}</div>` : '';
+  const filters = `<div class="ca-filters">
+    <div class="ca-pop" data-pop><button type="button" class="ca-fbtn" data-x="ctpop" data-v="status" aria-haspopup="listbox" aria-expanded="${s.open === 'status'}">Status: <b>${s.status === 'all' ? 'All' : stCur[1]}</b>${ic('ph:caret-down', 'size-3.5')}</button>${stMenu}</div>
+    <div class="ca-pop" data-pop><button type="button" class="ca-fbtn" data-x="ctpop" data-v="cards" aria-haspopup="listbox" aria-expanded="${s.open === 'cards'}">Cards: <b>${cardCur}</b>${ic('ph:caret-down', 'size-3.5')}</button>${cardMenu}</div>
+    <label class="ca-date">${ic('ph:calendar-blank', 'size-4 text-grey-400')}<select data-x="set" data-k="ct.range" aria-label="Date range">${CA_RANGES.map((x) => `<option value="${x[0]}"${s.range === x[0] ? ' selected' : ''}>${x[1]}</option>`).join('')}</select></label>
+    ${s.range === 'custom' ? `<label class="ca-date"><span class="ca-cs">From</span><input type="date" data-x="set" data-k="ct.from" value="${caYmd(dOf(from))}" max="${caYmd(dOf(today))}" aria-label="From"></label><label class="ca-date"><span class="ca-cs">To</span><input type="date" data-x="set" data-k="ct.to" value="${caYmd(dOf(to))}" max="${caYmd(dOf(today))}" aria-label="To"></label>` : ''}
+  </div>`;
+  const kcard = (label, icon, value, sub, info) => `<div class="ca-kpi"><div class="ca-kl">${label}${caInfo(info)}<span class="ca-kic">${ic(icon, 'size-5')}</span></div><div class="ca-kv">${value}${caHoldIc(onHold)}</div><div class="ca-ks">${sub}</div></div>`;
+  const kpis = `<div class="ca-kpis" style="grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))">
+    ${kcard('Redemptions', 'ph:article-fill', nf(red), 'Purchases with cashback', 'Purchases that earned cashback on this offer.')}
+    ${kcard('Cashback earned (net)', 'ph:credit-card-fill', caAed(cb), 'Accrued minus reversed', 'Cashback accrued minus cashback reversed.')}
+    ${kcard(`Spend at ${esc(c.brand)}`, 'ph:money-wavy-fill', caAed(spend), 'Spend by cardholders', 'Total amount of the purchases that earned cashback.')}
+  </div>`;
+  const sortTh = (k, l, right) => `<th${right ? ' class="r"' : ''}><button type="button" class="ca-sort${so.k === k ? ' on' : ''}" data-x="ctsort" data-v="${k}" aria-label="Sort by ${l}">${l}${ic(so.k === k ? (so.dir < 0 ? 'ph:sort-descending' : 'ph:sort-ascending') : 'ph:arrows-down-up', 'size-3.5')}</button></th>`;
+  const shown = sorted.slice(0, s.n);
+  window.__ctCSV = [['Date', 'Card program', 'Card', 'Purchase amount (AED)', 'Cashback (AED)', 'Status']].concat(sorted.map((r) => { const k = r.demo ? null : K.find((x) => x.id === cardOf(r)); return [when(r), k ? k.name : '', r.demo ? '' : ctMask(r.cu), r.amt.toFixed(2), r.cb.toFixed(2), ({ rev: 'Reversed', hold: 'On hold', final: 'Final' })[stOf(r)]]; }));
+  const body = !rows.length
+    ? `<div class="ca-empty" style="flex-direction:column;gap:6px;height:14rem"><b class="text-grey-900">No purchases yet</b><span>Purchases with cashback appear here after cardholders redeem this offer.</span></div>`
+    : `<div class="ca-tw"><table class="ca-t"><thead><tr>${sortTh('date', 'Date')}<th>Card program</th><th>Card</th>${sortTh('amt', 'Purchase amount', 1)}${sortTh('cb', 'Cashback', 1)}<th>Status</th></tr></thead><tbody>${shown.map((r) => `<tr><td>${when(r)}</td><td>${prog(r)}</td><td>${r.demo ? '—' : ctMask(r.cu)}</td><td class="r">${aed(r.amt)}</td><td class="r">${r.dec === 'Reversed' ? `<s class="text-grey-400">${aed(r.cb)}</s>` : aed(r.cb)}</td><td>${stCell(r)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="ca-foot"><span>Showing ${nf(shown.length)} of ${nf(rows.length)} purchases</span>${rows.length > shown.length ? `<button type="button" class="${BTN_OUT} h-9 px-4" data-x="ctmore">Show ${Math.min(25, rows.length - shown.length)} more</button>` : ''}</div>`;
+  const table = `<section class="ca-card"><div class="ca-ch"><h3 class="ca-ct">Purchases</h3>${rows.length ? `<button type="button" class="${BTN_OUT} h-9 px-4" data-x="ctexport">Export CSV</button>` : ''}</div>${body}</section>`;
+  return `${CA_CSS}<div id="cashtab" class="flex flex-col gap-5">${filters}${kpis}${table}</div>`;
 }
 
 
@@ -2692,15 +2742,15 @@ const saveStart = (c) => {
   toast(`Start date changed. The campaign goes live on ${longD(c.start)}.`);
 };
 
-window.EXT = { canAccept, campTx, rulesTab, P, tagP, tagB, progPicker, progCards, progsCovered, acceptHint, progList, CARD_PROGS, startActions };
+window.EXT = { canAccept, campTx, cashTab, P, tagP, tagB, progPicker, progCards, progsCovered, acceptHint, progList, CARD_PROGS, startActions };
 
 /* ---------- Events (namespaced data-x so they never clash with the Pulse app) ---------- */
 const toast = (m) => { if (window.__TOAST) window.__TOAST('success', m); };
 const setPath = (key, v) => { const k = key.split('.'); let o = k[0] === 'rule' ? S.rules[curId()] : S; const ks = k[0] === 'rule' ? k.slice(1) : k; ks.slice(0, -1).forEach((x) => { o = o[x]; }); o[ks[ks.length - 1]] = v; };
 const getPath = (key) => { const k = key.split('.'); let o = k[0] === 'rule' ? S.rules[curId()] : S; (k[0] === 'rule' ? k.slice(1) : k).forEach((x) => { o = o[x]; }); return o; };
 const curId = () => +((location.hash.match(/dispatch\/(\d+)/) || [])[1] || 0);
-document.addEventListener('click', (e) => { if (S.rep.open && !e.target.closest('[data-pop]')) { S.rep.open = null; if (!e.target.closest('[data-x]')) rerender(); } }, true);   // Campaign Analytics filter menus
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.rep.open) { S.rep.open = null; rerender(); } });
+document.addEventListener('click', (e) => { if ((S.rep.open || (S.ct && S.ct.open)) && !e.target.closest('[data-pop]')) { S.rep.open = null; if (S.ct) S.ct.open = null; if (!e.target.closest('[data-x]')) rerender(); } }, true);   // Campaign Analytics filter menus
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (S.rep.open || (S.ct && S.ct.open))) { S.rep.open = null; if (S.ct) S.ct.open = null; rerender(); } });
 document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-x]'); if (!t) return;
   const x = t.dataset.x, v = t.dataset.v;
@@ -2721,6 +2771,11 @@ document.addEventListener('click', (e) => {
   if (x === 'capick') { const [k, id] = v.split('|'), L = S.rep[k]; if (id === 'all') S.rep[k] = []; else { const val = k === 'brands' ? id : +id, i = L.indexOf(val); if (i >= 0) L.splice(i, 1); else L.push(val); if (L.length >= ((window.__caN || {})[k] || Infinity)) S.rep[k] = []; } }
   if (x === 'casort') { const so = S.rep.sort; if (so.k === v) so.dir = -so.dir; else { so.k = v; so.dir = -1; } }
   if (x === 'cametric') S.rep.metric = v;
+  if (x === 'ctpop') S.ct.open = S.ct.open === v ? null : v;
+  if (x === 'ctpick') { const [k, id] = v.split('|'); if (k === 'status') { S.ct.status = id; S.ct.open = null; } else if (id === 'all') S.ct.cards = []; else { const L = S.ct.cards, i = L.indexOf(+id); if (i >= 0) L.splice(i, 1); else L.push(+id); if (L.length >= (window.__ctN || Infinity)) S.ct.cards = []; } S.ct.n = 25; }
+  if (x === 'ctsort') { const so = S.ct.sort; if (so.k === v) so.dir = -so.dir; else { so.k = v; so.dir = -1; } }
+  if (x === 'ctmore') S.ct.n += 25;
+  if (x === 'ctexport') { const csv = (window.__ctCSV || []).map((r) => r.map((c) => /[",\n]/.test(String(c)) ? '"' + String(c).replace(/"/g, '""') + '"' : c).join(',')).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'cashback-transactions.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); return toast('CSV exported.'); }
   if (x === 'caexport') { const rows = (window.__caCSV || {})[v] || []; const csv = rows.map((r) => r.map((c) => /[",\n]/.test(String(c)) ? '"' + String(c).replace(/"/g, '""') + '"' : c).join(',')).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `campaign-analytics-${v === 'cards' ? 'card-programs' : 'offer-performance'}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); return toast('CSV exported.'); }
   if (x === 'ctab') S.svc.ctab = v;
   if (x === 'ptab') S.prog.tab = v;
@@ -2783,7 +2838,7 @@ document.addEventListener('change', (e) => {
   if (t.dataset.x === 'set' && /^aan\./.test(t.dataset.k)) { setPath(t.dataset.k, t.value); S.aan.page = 1; rerender(); }
   if (t.dataset.x === 'set' && t.dataset.k === 'svc.qtype') { S.svc.qtype = t.value; rerender(); }
   if (t.dataset.x === 'set' && t.dataset.k === 'rc.pid') { S.rc.pid = t.value; S.rcq.page = 1; S.rcq.ask = ''; rerender(); }
-  if (t.dataset.x === 'set') { if (t.dataset.k === 'rep.range') { S.rep.range = t.value; rerender(); } if (t.dataset.k === 'rep.from' || t.dataset.k === 'rep.to') { S.rep[t.dataset.k.slice(4)] = t.value; S.rep.range = 'custom'; rerender(); } if (t.dataset.k === 'prog.pid') { S.prog.pid = t.value; rerender(); } }
+  if (t.dataset.x === 'set') { if (t.dataset.k === 'rep.range') { S.rep.range = t.value; rerender(); } if (t.dataset.k === 'rep.from' || t.dataset.k === 'rep.to') { S.rep[t.dataset.k.slice(4)] = t.value; S.rep.range = 'custom'; rerender(); } if (t.dataset.k === 'prog.pid') { S.prog.pid = t.value; rerender(); } if (t.dataset.k === 'ct.range') { S.ct.range = t.value; S.ct.n = 25; rerender(); } if (t.dataset.k === 'ct.from' || t.dataset.k === 'ct.to') { S.ct[t.dataset.k.slice(3)] = t.value; S.ct.range = 'custom'; S.ct.n = 25; rerender(); } }
 });
 document.addEventListener('submit', (e) => {
   const f = e.target.closest('[data-form]'); if (!f) return;
@@ -3254,7 +3309,6 @@ const tabOverview = (c) => `
     </div></div>
     <div class="${CARD} flex flex-col gap-4 px-6 py-5"><h3 class="${CARD_H}" data-req="CL-2.22 CL-13.7">Merchant &amp; Terminal IDs</h3><div class="flex flex-col gap-3">${midBlock(c)}</div></div>
     ${cardProducts(c)}
-    ${window.EXT ? window.EXT.campTx(c) : ''}
   </div>`;
 const tabAudience = (c) => `
   <div class="${CARD} flex flex-col gap-4 px-6 py-5">
@@ -3303,7 +3357,7 @@ const pageDetail = (r) => {
   const pending = c.status === 'pending_review';
   const sub = [`Received ${fDayMonthTime(c.dispatched)} GST`, c.ref].filter(Boolean).join(' · ');
   const tab = UI.detailTab;
-  const tabs = [['overview', 'Overview'], ['audience', 'Audience'], ['preview', 'Cardholder Preview'], ['rules', 'Rules']]
+  const tabs = [['overview', 'Overview'], ['audience', 'Audience'], ['preview', 'Cardholder Preview'], ['cashback', 'Cashback transactions']]
     .map(([k, l]) => `<button type="button" role="tab" data-act="dtab" data-tab="${k}"${({ audience: ' data-req="CL-11.9 CL-4.1"', preview: ' data-req="OM-1.11"' })[k] || ''} data-state="${tab === k ? 'active' : 'inactive'}" class="${TAB} px-4">${l}</button>`).join('');
   return shell(r, `<div class="flex flex-col gap-6 pb-8">
     ${backBtn(`#/pulse/campaign-manager?tab=${TABS.find((t) => t.statuses.includes(c.status)).key}`)}
@@ -3314,7 +3368,7 @@ const pageDetail = (r) => {
     ${statusBar(c)}
     ${metrics(c)}
     <div class="flex flex-col gap-5"><div class="inline-flex h-9 w-fit items-center rounded-lg bg-white" role="tablist">${tabs}</div>
-      ${tab === 'rules' ? window.EXT.rulesTab(c) : tab === 'audience' ? tabAudience(c) : tab === 'preview' ? tabPreview(c) : tabOverview(c)}</div>
+      ${tab === 'cashback' ? window.EXT.cashTab(c) : tab === 'audience' ? tabAudience(c) : tab === 'preview' ? tabPreview(c) : tabOverview(c)}</div>
   </div>`);
 };
 
