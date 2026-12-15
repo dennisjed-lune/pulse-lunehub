@@ -174,7 +174,7 @@ const campTxData = (c) => {
     rows.push({ i, d, cu, amt, dec, why, cb });
   }
   buys.slice().reverse().forEach((e, k) => {   // oldest first. Posted at once, so no hold: the reward is what the wallet credited (100 points = AED 1)
-    const cb = Math.round(+e.points || 0) / 100;
+    const cb = e.cashback_aed != null ? +e.cashback_aed : Math.round(+e.points || 0) / 100;   // 019: the purchase keeps its cashback in AED
     rows.push({ i: 2e9 + k, d: Math.max(s0, Math.min(H.NDAYS - 1, txDayOf(e.created_at))), cu: -1, amt: +e.spend_aed, dec: 'Qualified', why: '', cb, demo: e });
     spent += cb;
   });
